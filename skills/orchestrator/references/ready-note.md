@@ -41,8 +41,10 @@ readings before each run, the wait for a build slot before each run (from `build
 any build stopped under memory pressure (exit 76) and its rerun,
 and what was left on disk (simulators, build folders) and why.
 
-**Context:** <N>% used (`get_usage` on this session, measured just before writing this note);
-compacted since the brief: <yes | no>. If the tool is missing or unavailable, write "unmeasured"
+**Context:** <tokens> tokens of <window> (`get_usage` on this session, measured just before
+writing this note); compacted since the brief: <yes | no>; handoff: <context | none>. Write
+"handoff: context" when you stopped mid-row past the brief's hard ceiling, and say where you
+stopped in Notes for the coordinator. If the tool is missing or unavailable, write "unmeasured"
 and why. The coordinator uses this to decide whether your next round goes to you or a successor.
 
 ## Negative controls

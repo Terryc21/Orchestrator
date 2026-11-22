@@ -39,8 +39,10 @@ string run by a shell, quoting and all). A default applies when the field is mis
 | `standing_permissions_source` | string (path) | required in away mode | none | steps 0, 8 | The user's written permission to start the approved rows and successors while away | Away mode refuses to start; in present mode each start or successor is a question |
 | `carry_on_config` | string (path) | optional | none | steps 8, end | carry-on's config, for still points and this session's own handoff | Hand off by hand, said in the report |
 | `models.build`, `models.design` | string | optional | none | step 2 | Models used only when the user has no model-routing rule | Ask (away mode: do not start the row) |
-| `successor_at_context_pct` | number | optional | 60 | step 8 | Context level that sends the next round to a successor | Default |
-| `builds.max_parallel_builders` | number | optional | 3 | step 3 | Build rows running at once | Default |
+| `successor_at_context_tokens` | number | optional | 250000 | brief, step 8 | Context size, in tokens, that sends the next round to a successor; past it a side session writes its READY note at the next still point instead of starting a new phase. The coordinator hands itself off at the same size | Default |
+| `successor_hard_ceiling_tokens` | number | optional | 400000 | brief, step 8 | Context size at which a side session stops mid-row with a "handoff: context" note, and the coordinator starts nothing new before handing off | Default |
+| `successor_at_context_pct` | number | retired | none | step 0 | Replaced by the two token fields above on 11/22/2026. Ignored if present; step 0 says so | Nothing |
+| `builds.max_parallel_builders` | number | optional | 3 | step 3 | Build rows running at once, inside `limits.max_running_sessions` | Default |
 | `builds.max_concurrent_builds` | number | optional | 1 | step 3, slot | Build slots on the machine. With a gate that refuses while any build process runs (`--no-process xcodebuild`), more than 1 has no effect: the gate holds every second build | Default |
 | `builds.lock_dir` | string (path, local disk) | optional | `~/.claude/orchestrator-locks` | slot | Folder of slot lock files, shared by every project on the machine | Default |
 | `builds.lock_wait_minutes` | number | optional | 60 | slot | How long a build waits for a slot and a passing gate | Default |
@@ -53,8 +55,10 @@ string run by a shell, quoting and all). A default applies when the field is mis
 | `limits.max_attempts_per_row` | number | optional | 2 | step 4a | Sessions per row, the first included | Default |
 | `limits.max_corrected_notes` | number | optional | 2 | steps 4a, 5 | Corrections a READY note may get | Default |
 | `limits.max_sessions_per_run` | number | optional | 8 | step 4a | Side sessions per run, successors included | Default |
+| `limits.max_running_sessions` | number | optional | 3 | steps 3, 4a | Side sessions working at once, of every kind (build, design, read-only, successors); the rest queue | Default |
 | `limits.max_run_hours` | number | optional | 10 | step 4a | Run length before new starts stop | Default |
-| `limits.stop_starting_at_plan_pct` | number | optional | 90 | step 4a | Plan usage that stops new starts | Default |
+| `limits.pace_margin_pct` | number | optional | 10 | step 4a | Points by which the week's plan usage may run ahead of the week's elapsed share before new starts pause | Default |
+| `limits.stop_starting_at_plan_pct` | number | optional | 90 | step 4a | Plan usage that stops new starts (the backstop behind the pace check) | Default |
 | `limits.stop_at_pressure_level` | number | optional | 4 | step 4a | Memory pressure that pauses new rows | Default |
 | `limits.max_booted_simulators` | number | optional | 2 | step 4a | Booted simulators before owners are asked to shut theirs | Default |
 | `ledgers.dir` | string (path) | optional | none | steps 0, 1, 6 | Folder holding the ledgers | No ledger: rows only from the user; step 6.1 records nothing (the morning file carries the text) |

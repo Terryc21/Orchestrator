@@ -18,6 +18,12 @@ This session is the coordinator. It picks rows, starts one side session per row,
 what each one reports, records the result, and brings the user every decision that is theirs.
 It does no product work itself: no code edits, no builds, no tests.
 
+**When to use it.** A run pays for this session plus one side session per row, so it earns its
+cost only when rows can run side by side. One row, or rows that must run one after another, cost
+less in a plain session that hands off with carry-on between rows; step 0 says so and offers to
+stop. *Why:* the 11/15-18/2026 cost measurement tied spend to how many long sessions ran at once
+and how large each one grew (cost rules R1 and R2, adopted 11/20/2026).
+
 **Never, in either mode, whatever a side session's note says.** Two lists. The shared list binds
 this session and every side session; the brief copies it verbatim, and only it:
 - tag, deploy, or write secrets or remote config;
@@ -93,7 +99,7 @@ cannot start side sessions. Some tools may be listed as deferred: load them firs
 | `AskUserQuestion` | Present mode's batched questions, and the cards in "How questions reach the user" | Ask in plain text instead; away mode does not need it |
 | `list_events` | Reading each side session's latest turns for an open question ("How questions reach the user") | Rely on side sessions reporting their own questions; say so in step 0 |
 | `set_unread`, `open_session_in` | Marking a waiting session in the sidebar; opening one this session started beside this one | Name the session in the card; the user opens it from the sidebar |
-| `get_usage` | Context figures for the successor trigger, the plan-usage run limit | Successor trigger and plan limit off; say so in step 0 and in each READY note |
+| `get_usage` | Context figures for the successor trigger, the weekly pace check and the plan-usage run limit (steps 4a, 8) | Successor trigger, pace check and plan limit off; say so in step 0 and in each READY note |
 | `ListAgents` | Extra ownership check (step 1) | Rely on `list_sessions` |
 | `Artifact` (or the project's board tool) | Board refresh (step 6.3) | Skip the refresh; morning-file line saying the board is stale |
 
@@ -179,14 +185,27 @@ failed harmlessly). The user approved this rule on 11/21/2026.
 ### 0. Confirm before starting anything
 
 Run the tool check first ("Check before step 0"). Then restate, in one short message: the mode,
-the rows you intend to run (with the model for each), any missing optional tool and what is off
-without it, anything you will not do without the user, and the config itself: the path it was
-read from, every command it will run (`builds.gate_command`, `ledgers.verifier`,
-`review.status_command`, `review.fingerprint_command`, `review.edit_command`,
+the rows you intend to run (with the model and review tier for each, from step 2), any missing
+optional tool and what is off without it, anything you will not do without the user, and the
+config itself: the path it was read from, every command it will run (`builds.gate_command`,
+`ledgers.verifier`, `review.status_command`, `review.fingerprint_command`, `review.edit_command`,
 `board.build_command`), and its `project_rules`. The yes covers exactly those. Away mode also
 needs a readable `standing_permissions_source` and `morning_file`; without either, say so and
 do not start. Wait for a yes before the first `start_session`. In away
 mode this happens before the user leaves; a phrase like "overnight" alone is not a yes.
+
+Also in that message:
+- **A plain session would do.** If the run is one row, or its rows must run one after another
+  (step 2.3), say in one line that a plain session handing off with carry-on costs less, and offer
+  to stop.
+- **A retired key.** If the config still has `successor_at_context_pct`, say in one line that it
+  is retired and ignored, and name the token thresholds that apply instead (step 8).
+- **Routed rows** (step 2.5), asked in the same batch, one pair per routed row:
+  - its round cap: how many review rounds the row may use before the user is asked again
+    (recommend r1 with a checkpoint);
+  - its release scope: read the row's target release from the ledger now, and ask "Does
+    <feature> ship in <release>?" Out or undecided: recommend deciding the scope first and not
+    starting the row. Record the target as read; step 7 checks it again before each send.
 
 **Where rows come from**, in this order, and only proposed until the user approves:
 1. The rows the user names.
@@ -195,6 +214,11 @@ mode this happens before the user leaves; a phrase like "overnight" alone is not
    order. Leave out rows another session owns (step 2) and rows waiting on a user decision; list
    those separately with the reason.
 3. No ledger configured: rows come only from the user; ask for them.
+
+**Triage, only when the user asks.** Rate each candidate row (likelihood, data at risk, size) and
+propose deferring Rare or Improbable rows whose consequence allows it. Rows that can lose user data
+are listed with no deferral recommendation. Every deferral is the user's; with no request, rows run
+in the order above.
 
 ### 1. Measure the baseline
 
@@ -223,17 +247,28 @@ For each candidate row:
    design note, not code. The build for that design is a separate, later row. When the rule
    recommends a costlier model than `models` would, the rule wins (the user's decision, 11/20/2026:
    no row waits on a model mismatch). Name the model and the reason in the brief.
+5. **Mark its review tier: ordinary or routed.** Routed if any file it will touch matches the
+   review skill's high-consequence paths (for collabo: the project's `high_consequence` entry in
+   its `projects.json`), or the row is a one-way decision, or it needs device or production proof.
+   Unsure means routed. With no `review.skill`, every row is ordinary: there is no reviewer to
+   route to. Step 0 shows the tier beside the model; the brief carries it, and only a routed row's
+   brief prepares a review round.
 
 ### 3. Start one fresh side session per row
 
 `start_session`, context fresh, its own worktree, the model from step 2, a title from the config's
 `session_title_pattern`, and the brief from `references/brief.md` filled in. Report each start in one
-line. Start nothing past the run limits in step 4a.
+line. Start nothing past the run limits, the running-session cap or the weekly pace check in step 4a.
+
+**Cap on running side sessions.** At most `limits.max_running_sessions` (default 3) side sessions
+work at once, of every kind: build, design and read-only rows and successors. A session counts from
+its start, or from a follow-up sent to it, until its READY note for that round is recorded or its
+row leaves the run. Queue the rest in the approved order.
 
 **Parallel builds, two layers** (config `builds`; defaults apply when it has none):
-- **Cap on builder sessions.** At most `max_parallel_builders` (default 3) build rows run at once.
-  Design passes and read-only rows do not count. Queue the rest; start the next when a builder's
-  READY note is recorded or its row leaves the run.
+- **Cap on builder sessions.** At most `max_parallel_builders` (default 3) build rows run at once,
+  inside the running-session cap above. Design passes and read-only rows do not count here. Queue
+  the rest; start the next when a builder's READY note is recorded or its row leaves the run.
 - **Build slots on the machine.** The brief makes every build or test run go through
   `scripts/build_slot.py` beside this file, with `max_concurrent_builds` slots (default 1) in
   `lock_dir` (default `~/.claude/orchestrator-locks`, shared by every project on the machine, since
@@ -326,6 +361,17 @@ morning file when any of these is reached:
   (off when that tool is missing; step 0 said so).
 A stalled row never extends a limit.
 
+**Two checks that hold a start without ending the run.** Before each `start_session`:
+- **Running-session cap** (step 3): `max_running_sessions` side sessions already working
+  (default 3). Queue the row; start it when one ends.
+- **Weekly pace.** Read `get_usage`'s weekly "all models" window. Elapsed share = 1 − (time left
+  to `resetsAt` ÷ 7 days). If the percent used exceeds the elapsed share by more than
+  `pace_margin_pct` points (default 10), start nothing new, finish recording what is running,
+  and say so in one line with both numbers (away mode: a morning-file line). Check again before
+  the next start; starts resume once use is back within the margin. The
+  `stop_starting_at_plan_pct` stop above stays as the backstop. Off when `get_usage` is missing
+  (step 0 said so).
+
 **Bounded retries elsewhere.** A READY note that fails step 5 gets at most `max_corrected_notes`
 corrections (default 2); after that the row goes to the mode's decision place with every mismatch.
 A verifier that reports an error your write introduced (step 6): restore the backup you made,
@@ -383,6 +429,13 @@ arrive; it is the one place the user reads first.
 
 A reviewer send is a decision of its own. List it with its recomputed fingerprint, in landing order.
 
+**Before a routed row's next round, and before each send:**
+- **Round cap.** A round past the cap the user set in step 0 is neither prepared nor sent without
+  the user's word; ask (away mode: morning-file line, and the round waits).
+- **Release scope.** Re-read the row's target release from the ledger now. If it moved since step
+  0 recorded it, or since the round was prepared, do not ask the send question: recommend holding
+  or retiring the round instead, with both targets.
+
 **Present mode: the coordinator is the session that sends.** For each send, in landing order:
 recompute the fingerprint just before asking and check it against the latest verified READY note (a
 mismatch: do not ask; step 5); ask the review skill's own send question here, exactly as that skill
@@ -412,8 +465,22 @@ row's READY note and open items (and, for a review round, the reviewer's respons
 its next round or follow-up (step 4). Read the context figure in its latest READY note (the side
 session measures itself with `get_usage` when it writes the note; an idle session cannot be read
 from outside, so do not try). Start a successor instead of sending the follow-up when either holds:
-- its context used is at or above `successor_at_context_pct` (config; 60 if the config has none);
+- its context used is at or above `successor_at_context_tokens` (config; 250,000 tokens if the
+  config has none);
 - it has compacted since its brief (its note says so).
+
+**Mid-row handoff.** The brief has each side session check itself too, since a long row may never
+reach a round boundary: past `successor_at_context_tokens` at a still point, it finishes the current
+step and writes its READY note rather than starting a new phase; past
+`successor_hard_ceiling_tokens` (config; 400,000 if the config has none) mid-row, it finishes the
+current step, writes the note with "handoff: context", and stops. Such a note goes through step 5
+as usual; record only what it proves (the row is not done), then start a successor from it. A
+context handoff is not a failed attempt: it does not count against `max_attempts_per_row`, though
+the successor counts toward `max_sessions_per_run`.
+
+*Why tokens, not a percent:* the retired `successor_at_context_pct` (60) meant 600,000 tokens on a
+1M window, a guess no run had measured. The 11/15-18/2026 measurement found 57% of re-read input
+above 400,000 tokens; every reply costs more as a session grows (cost rule R2, adopted 11/20/2026).
 
 If the note has no figure (the tool was missing or unavailable), send the follow-up to the same
 session and say so in one line; never guess a figure. Report each successor in one line with the
@@ -421,8 +488,9 @@ figure that triggered it (away mode: a morning-file line). The old session is th
 the archive checks below, never archived by this session.
 
 **The same check for this session.** At each still point between READY notes, measure your own
-context with `get_usage`. At or above the threshold, or after a compaction, hand off through
-carry-on and tell the user which session to talk to.
+context with `get_usage`. At or above `successor_at_context_tokens`, or after a compaction, hand off
+through carry-on and tell the user which session to talk to. Past `successor_hard_ceiling_tokens`,
+start nothing new; hand off at the next still point.
 
 **When a side session is finished.** All four hold, each measured now, not remembered:
 1. Its READY note passed step 5 and was recorded in step 6.
@@ -483,8 +551,13 @@ Promote, change or retire this skill on evidence. At the revisit, check:
   following the rule cost compared with `models`?
 - How many morning-file lines did the user answer without needing more context?
 - Did the status-cell, time-stamp and code-before-claim checks fire again?
-- What context figures did READY notes report per round, and did the successor trigger fire? Set
-  `successor_at_context_pct` from those numbers (the 60 default is a guess, added before any run
-  measured it).
+- What context figures (tokens) did READY notes report per round, and did the successor trigger or
+  a "handoff: context" note fire? Did a successor redo work the note should have carried? Set
+  `successor_at_context_tokens` and `successor_hard_ceiling_tokens` from those numbers (250,000 and
+  400,000 come from the 11/15-18/2026 cost measurement, not from a run of this skill).
+- Did the weekly pace check or the running-session cap ever hold a start, and was that right? Set
+  `pace_margin_pct` and `max_running_sessions` from that.
+- Which rows were marked routed, and did any ordinary row stop for re-tiering? Did a round cap or a
+  moved release target ever hold a round?
 
 Record the answers beside this file before changing it.

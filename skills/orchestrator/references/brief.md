@@ -30,6 +30,18 @@ match. If it still recommends a different model, do not switch or override: <awa
 mismatch in your READY note, stop at a still point, and end | present: send the coordinator one
 line with the mismatch and wait>.
 
+Review tier: <ordinary | routed, round cap r<N>>, set by the coordinator at planning. <ordinary:
+"If your work turns out to touch a routed class (a high-consequence path, a one-way decision, or
+device or production proof), say so and stop at a still point for re-tiering: <away: record it in
+your READY note | present: send the coordinator one line and wait>." | routed: "Prepare only the
+round you were started for; the coordinator asks the user before any round past the cap.">
+
+Context: measure your own with get_usage at each still point. Past <successor_at_context_tokens>
+tokens, finish the current step and write your READY note rather than starting a new phase. Past
+<successor_hard_ceiling_tokens> tokens mid-row, finish the current step, write the note with
+"handoff: context" on its Context line and where you stopped in Notes for the coordinator, and
+stop: a successor carries on from your note.
+
 Base: <commit> (the remote's main branch, measured <MM/DD/YYYY HH:MM>). <Stacked on: <patches, each
 with its SHA-256, in landing order> | Not stacked.>
 
@@ -56,6 +68,10 @@ build: record it and run the same command through the slot again (its gate waits
 pressure). If the same build is stopped twice, do not try a third time: record both stops and
 stop at a still point. A build stopped this way proves nothing about your code.
 
+Keep build and test output out of your context: run each command in its quiet form, read the
+result through a summary (the project's result tool, or the last lines and the errors), and never
+paste or read a full log. Every logged line is re-read on every later call.
+
 Simulators: use one, named after your short name, and shut it down when you write your
 READY note. The coordinator may ask you to shut it down sooner when too many are booted.
 
@@ -64,7 +80,7 @@ one, which forbids the work this brief assigns>. Also never edit any ledger or r
 coordinator records; the user decides. A product or wording choice goes into your READY note as an
 open decision with your recommendation; build with the recommended choice and mark it provisional.
 
-<Only if config review.skill is set and a reviewer will read this row's result: "Prepare the round
+<Only if config review.skill is set and this row's review tier is routed: "Prepare the round
 with <review.skill>'s own preparation steps (for collabo: its section 'Preparing a round without it
 loaded'): its checks, registration and fingerprint. Registration is the review skill's own record
 and is yours to write; the review log the coordinator keeps (config review.status_file) is not.

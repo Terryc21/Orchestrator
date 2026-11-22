@@ -20,7 +20,8 @@
     "design": "opus"
   },
 
-  "successor_at_context_pct": 60,
+  "successor_at_context_tokens": 250000,
+  "successor_hard_ceiling_tokens": 400000,
 
   "builds": {
     "max_parallel_builders": 3,
@@ -40,7 +41,9 @@
     "max_attempts_per_row": 2,
     "max_corrected_notes": 2,
     "max_sessions_per_run": 8,
+    "max_running_sessions": 3,
     "max_run_hours": 10,
+    "pace_margin_pct": 10,
     "stop_starting_at_plan_pct": 90,
     "stop_at_pressure_level": 4,
     "max_booted_simulators": 2
