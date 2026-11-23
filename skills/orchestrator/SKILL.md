@@ -6,9 +6,12 @@ disable-model-invocation: true
 
 # orchestrator: coordinate side sessions, build nothing
 
-> **PROVISIONAL.** Evidence: one run (11/19/2026 evening to 11/20/2026 morning: five side
-> sessions, away mode overnight, present mode the next morning). Revisit after 2 to 3 more runs;
-> see "Revisit" at the end for what to check.
+> **PROVISIONAL.** Evidence: the runs that coordinated one app's 1.0 release blockers from
+> 11/19/2026 to 11/23/2026, across more than ten coordinator sessions handing off to each other,
+> with away mode on three nights; nine blocker fixes landed. A revisit on 11/23/2026 answered the
+> checklist below from those runs. The rules added on 11/22 and 11/23 (the cost rules, starts as
+> cards, the run-state file and resuming from it, the likelihood scale) have the least field use.
+> Revisit after 2 to 3 more runs; see "Revisit" at the end for what to check.
 
 **The user invokes this; it never invokes itself** (`disable-model-invocation: true`; keep it). A
 session that hears the user describe this pattern without typing the command asks the user to type
