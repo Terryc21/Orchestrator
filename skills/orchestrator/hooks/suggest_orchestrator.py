@@ -10,6 +10,9 @@ Silent (prints nothing, exits 0) unless all of these hold:
   and its SKILL.md carries MARKER, so another skill of the same name never triggers it;
 - the prompt does not already start with /orchestrator;
 - the prompt is not a side-session brief (briefs name a "-READY-" note file);
+- the prompt does not hand over a run (it names a "-RUN-STATE.md" file): SKILL.md lets a successor
+  coordinator resume from its predecessor's run-state file without the typed command, so a note
+  telling it to ask the user to type /orchestrator would contradict that;
 - a phrase matches.
 
 Register in ~/.claude/settings.json under hooks.UserPromptSubmit as:
@@ -56,7 +59,8 @@ def main() -> None:
         prompt = (json.load(sys.stdin).get("prompt") or "").strip()
     except (ValueError, AttributeError):
         return
-    if not prompt or prompt.lower().startswith("/orchestrator") or "-READY-" in prompt:
+    if (not prompt or prompt.lower().startswith("/orchestrator") or "-READY-" in prompt
+            or "-RUN-STATE.md" in prompt):
         return
     lowered = prompt.lower().replace("’", "'")
     hit = next((m.group(0) for p in PHRASES if (m := re.search(p, lowered))), None)

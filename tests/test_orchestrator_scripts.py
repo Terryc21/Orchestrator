@@ -464,9 +464,22 @@ class HookTests(unittest.TestCase):
 
     def test_silent_cases(self):
         for prompt in ("/orchestrator start", "Row A1 ... write <notes>/5x-READY-A1.md overnight",
-                       "fix the price watch bug", ""):
+                       "fix the price watch bug", "",
+                       "You are Orc 1m, the coordinator replacing Orc 1l. Resume from "
+                       "/notes/orc-1l-RUN-STATE.md: re-point the workers overnight."):
             r = self.hook(prompt)
             self.assertEqual((r.returncode, r.stdout.strip()), (0, ""), prompt)
+
+    def test_run_state_skip_is_for_the_file_name_only(self):
+        # Talking about run state in general still gets the note; only a named run-state file skips it.
+        r = self.hook("coordinate these rows overnight and keep a run-state file")
+        self.assertIn("/orchestrator", json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"])
+
+    def test_skill_md_states_the_resume_exception_and_keeps_the_flag(self):
+        text = (SKILL_DIR / "SKILL.md").read_text()
+        self.assertIn("disable-model-invocation: true", text)
+        self.assertIn("One exception: a coordinator taking over a run it was handed", text)
+        self.assertIn("Resuming from files (no typed /orchestrator)", text)
 
     def test_silent_when_the_skill_is_not_this_one(self):
         with tempfile.TemporaryDirectory() as d:

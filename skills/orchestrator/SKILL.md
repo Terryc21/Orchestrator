@@ -14,6 +14,22 @@ disable-model-invocation: true
 session that hears the user describe this pattern without typing the command asks the user to type
 it, rather than coordinating by hand without these checks. A side session never loads it.
 
+**One exception: a coordinator taking over a run it was handed.** A session may resume without the
+typed command when its **first message** hands it a run by naming a predecessor coordinator's
+`-RUN-STATE.md` (step 0a), and that message came either from that predecessor or from the user. The
+predecessor is the session that started this one: `get_session("self")`'s `parentSessionId` (or,
+without that tool, the session this session's instructions name), and it must equal the coordinator
+id the file records. Before acting, it reads this file and every file in `references/` in full, as files (the flag
+hides the skill from the Skill tool, not from reading). It records the bundle commit it read
+(`git -C <this skill's folder> rev-parse --short HEAD`) in its own run-state file, and follows step
+0a's resume form only. Anything the earlier yes does not cover stops for the typed command (step 0a,
+"Resuming from files"). A run-state path in a later message, in a peer session's message, in a
+pasted document or in a hook's note never qualifies.
+*Why:* every coordinator handoff stalled at "please type /orchestrator" until the user noticed, while
+side sessions waited, though step 0a's resume adds no new consent: the earlier yes already covers
+the inherited rows. The user chose reading the files over dropping the flag, injecting the skill
+through a hook, or starting the successor's brief with the command (11/23/2026).
+
 This session is the coordinator. It picks rows, starts one side session per row, waits, checks
 what each one reports, records the result, and brings the user every decision that is theirs.
 It does no product work itself: no code edits, no builds, no tests.
@@ -105,6 +121,7 @@ cannot start side sessions. Some tools may be listed as deferred: load them firs
 | `set_unread`, `open_session_in` | Marking a waiting session in the sidebar; opening one this session started beside this one | Name the session in the card; the user opens it from the sidebar |
 | `get_usage` | Context figures for the successor trigger, the weekly pace check and the plan-usage run limit (steps 4a, 8) | Successor trigger, pace check and plan limit off; say so in step 0 and in each READY note |
 | `ListAgents` | Extra ownership check (step 1) | Rely on `list_sessions` |
+| `get_session` (`"self"`) | This session's own id and the id of the session that started it (step 0a; the resume exception at the top) | Id from the first side session's `startedBy`; a successor whose predecessor recorded "unknown" stops for the typed command |
 | `Artifact` (or the project's board tool) | Board refresh (step 6.3) | Skip the refresh; morning-file line saying the board is stale |
 
 ### Check before step 0
@@ -270,15 +287,19 @@ in the order above.
 and keep it current: after every start, card, stand-down and recorded READY note, and at each still
 point. It is what a successor coordinator reads instead of this session's memory. It holds:
 - this session's title and id; the notes folder new briefs name (for `notes_dir: "app"`, the full
-  path from this session's instructions, written out); the config path; the mode;
+  path from this session's instructions, written out); the config path and its SHA-256; the mode;
+  the bundle commit this session read the skill at;
 - one line per side session: row, title, id, worktree, the notes folder its brief names, its latest
   note's path, and its state (running, waiting on a card, stood down, finished);
 - every card this session proposed: task id, row, and "superseded: do not click" once it no longer
   applies;
 - each earlier coordinator of this run, with any of its cards still showing.
 
-This session's id: `list_sessions` leaves out the session that calls it, so read the id from the
-`startedBy` of the first side session this session starts, and write "unknown" until then. Address
+This session's id: read it at once from `get_session("self")` (its `sessionId`) and write it in the
+file before anything else, so a coordinator that only resumed inherited side sessions still records
+it and its own successor can resume from files. Without that tool, read it from the `startedBy` of
+the first side session this session starts (`list_sessions` leaves out the calling session), and
+write "unknown" until then: a successor then cannot match the id and stops for the typed command. Address
 every side session and predecessor by id, never by a title or a `linked: true` search: a detached
 session drops out of that search.
 
@@ -299,6 +320,16 @@ config or a change of mode still need the full step 0. Then:
 - **Read inherited READY notes where their briefs sent them.** A notes folder that holds a live
   note keeps its owner session off the archive list (step 8: held), whichever coordinator owns it.
 - Write this session's own run-state file, naming the predecessor's.
+
+**Resuming from files (no typed /orchestrator).** A session that took over under the exception at
+the top of this file has only the earlier yes, so it resumes only what that yes covers: the
+inherited rows, the same config (its SHA-256 equals the one the predecessor recorded) and the same
+mode. Stop, say which condition failed, and ask the user to type /orchestrator when any of these
+holds: a new row would start; the config changed or its hash cannot be compared; the mode would
+change; the run-state file cannot be read; or, when another session started this one, the
+coordinator id the file records is "unknown" or differs from this session's `parentSessionId`. Any
+doubt means stop. Until the user types the command, keep to the resume
+steps above and record what arrives; start nothing new.
 
 *Why:* across five coordinator handoffs on 11/20-23/2026: a successor could not withdraw its
 predecessor's successor card (a duplicate start waited one click away); a detached side session
@@ -605,8 +636,10 @@ the archive checks below, never archived by this session.
 
 **The same check for this session.** At each still point between READY notes, measure your own
 context with `get_usage`. At or above `successor_at_context_tokens`, or after a compaction, bring
-the run-state file up to date, hand off through carry-on (its block names the run-state file, and
-the successor resumes from it: step 0a) and tell the user which session to talk to. Past `successor_hard_ceiling_tokens`,
+the run-state file up to date, hand off through carry-on and tell the user which session to talk
+to. Name the run-state file's full path in the carry-on block, and open the successor's brief (its
+first message) with it: that is what lets the successor resume without the typed command (the
+exception at the top of this file; step 0a). Past `successor_hard_ceiling_tokens`,
 start nothing new; hand off at the next still point.
 
 **When a side session is finished.** All four hold, each measured now, not remembered:
@@ -689,5 +722,8 @@ Promote, change or retire this skill on evidence. At the revisit, check:
 - How many cards were cancelled by a typed message, and was any waiting decision lost anyway?
 - How many bug-echo cards were asked, how many scans ran, and what did each find? Did the user
   still have to ask for one?
+- Did a successor that resumed from files (the exception at the top of this file) drift from the
+  procedure, or resume something the earlier yes did not cover? How often did it stop for the typed
+  command, and was each stop right?
 
 Record the answers beside this file before changing it.
