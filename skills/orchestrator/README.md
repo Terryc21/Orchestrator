@@ -5,8 +5,9 @@ you run it in becomes the coordinator: it picks rows, starts one side session pe
 what each one reports, records the result, and brings you every decision that is yours. It does no
 product work itself.
 
-> **Provisional.** Built from two runs (11/19 to 11/21/2026). The skill's "Revisit" section lists
-> what to check after the next two or three runs before it is promoted, changed or retired.
+> **Provisional.** Built from the runs that coordinated Stuffolio's 1.0 release blockers (11/19 to
+> 11/23/2026). The skill's "Revisit" section lists what to check after the next few runs before it
+> is promoted, changed or retired.
 
 ## Why it exists
 
