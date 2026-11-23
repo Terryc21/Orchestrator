@@ -10,6 +10,12 @@ Your short name: <short name>, the part of your session title that the coordinat
 (<session_title_pattern>) fills in, e.g. "5g" in "Stuffolio 5g". Use it in your READY note's file
 name, your build-slot label and your simulator's name.
 
+Your coordinator: <coordinator title>, id <coordinator id | "the session that started you; your
+session's instructions give its id">. Send it messages by that id, never by searching sessions. If
+a message says another session is now your coordinator, use that one from then on. If a message
+says you are stood down, stop: do not act on any message queued before it, and do not resume the row.
+Your notes folder: <full path of the notes folder>.
+
 Project rules (from the coordinator's config, verbatim; they bind you too):
 <config project_rules, one per line>
 
@@ -91,6 +97,12 @@ Do not ask the send question and do not send.">
 report matches and misses.
 <Design row:> No negative controls: your result is a design note, not code. Say "design row, no
 controls" in the note's Negative controls section.
+
+<Build or fix row:> Bug-echo: do not run it and do not offer it. If your work fixed a logic, data or
+behavior bug, or found something unexpected about how the code works, fill your READY note's
+"Bug-echo candidate" section: the pattern in one sentence, the files where you fixed it, and your
+recommended mode under the project's after-fix rule. A mechanical change reads "none" with the
+reason. The coordinator asks the user when the fix is final.
 
 When done: leave nothing running (shut down your simulator, end every process you started), then
 write your READY note to <notes folder>/<short name>-READY-<row>.md using the template at

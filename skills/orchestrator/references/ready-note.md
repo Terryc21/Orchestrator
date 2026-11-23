@@ -64,6 +64,13 @@ One row per decision or open finding. Every row has a likelihood.
 | Row | Decision or finding | Likelihood | Before / after for the user | Data at risk | Recommendation |
 |---|---|---|---|---|---|
 
+## Bug-echo candidate
+
+<The pattern the fix corrected, in one sentence a scan can search for; the files and lines where
+you fixed it; the recommended mode (identify-only or identify-and-fix) under the project's
+after-fix rule, with the reason. Or "none: <why>" for a mechanical change, a design row, or a
+pattern an earlier scan already covered (name it).>
+
 ## Proposed ledger text
 
 The exact text for the coordinator to append, per row it touches. State the status cell's length

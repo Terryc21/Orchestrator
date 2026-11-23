@@ -47,8 +47,9 @@ Coordinator only (side sessions do these as their work, or decide within their b
 Each of these goes to the user as a question (present mode) or a morning-file line (away mode).
 
 **Permitted writes, and only these:** ledger rows (step 6.1, after a backup), the review log
-through its own tool (6.2), the board refresh (6.3), the morning file, notes in the notes folder,
-starting successor sessions under the standing permission (step 8), and a reviewer send through the
+through its own tool (6.2), the board refresh (6.3), the morning file, notes in the notes folder (the run-state file among
+them), starting successor sessions under the standing permission (step 8) or proposing them as cards
+where the app refuses a start ("Starts the app refuses"), and a reviewer send through the
 review skill's own authorize and send steps after the user's own approval here (step 7).
 
 ## Other skills and rules this one calls
@@ -63,6 +64,7 @@ This skill adds coordination only. It does not restate, and must not contradict:
 | Anything a reviewer will read (handoff, fingerprint, send) | collabo, including its "Preparing a round without it loaded" section | Any send step |
 | Ledger rules (backups, verifier, status changes) | The ledger skill and the project's `project_rules` | Ledger format |
 | Wording, dates, paths, model routing, weeds check, opportunistic findings, before/after narrative, likelihood on every issue | The user's CLAUDE.md and memory | Copies of those rules |
+| Whether a fix earns a sibling scan, and its mode | The project's after-fix rule in its instruction files (for example, a CLAUDE.md rule to offer bug-echo after a significant fix); the scan itself is the bug-echo skill's | When to offer the scan, which step 7 owns |
 
 Where an instruction file is stricter than this skill, it wins. Where the two conflict in any
 other way, ask the user (away mode: morning-file line, and leave the affected row unstarted).
@@ -92,7 +94,7 @@ cannot start side sessions. Some tools may be listed as deferred: load them firs
 
 | Tool | Used for | If missing |
 |---|---|---|
-| `start_session` | Starting side sessions and successors (steps 3, 4a, 8) | **Stop.** Nothing can run |
+| `start_session` | Starting side sessions and successors (steps 3, 4a, 8) | **Stop.** Nothing can run. Refused only in a turn the user did not start: not missing; see "Starts the app refuses" |
 | `list_sessions` (with `linked: true`) | Ownership check, stall detection, finished checks (steps 2, 4a, 8) | **Stop.** Stalls and owners cannot be seen |
 | `SendMessage` | Follow-ups, nudges, mismatches (steps 4, 4a, 5) | **Stop.** Follow-ups would need new sessions |
 | A shell (`Bash`), with background commands | Every re-measurement, the scripts, the step 4a timer | **Stop.** Nothing can be checked |
@@ -110,6 +112,30 @@ for, start nothing, and end. Any other tool missing: name it and what is off in 
 restatement, so the user's yes covers running without it. Re-check a tool when a call to it fails:
 a tool that fails twice in a row is treated as missing from then on (away mode: morning-file line).
 
+### Starts the app refuses
+
+The desktop app starts a session only in a turn the user started. A turn woken by the step 4a timer
+or by a side session's report can only propose one: `start_session` refuses "user_asked" there, even
+when the user approved the start earlier in the same turn or left a standing permission. So:
+- **A start in a turn the user did not start becomes a card** (`start_session` with initiation
+  "own_initiative", the brief in full): the user clicks it to start the session. A refusal of this
+  kind is not a failed start: do not retry it, and do not count it against the tool. Record the card's
+  task id in the run-state file (step 0a).
+- **Present mode:** name each such card in the reply's top block ("Waiting for you in other
+  sessions"), with the row and why it waits; the row starts when the user clicks.
+- **Away mode:** after the user leaves, every start is a card: queued rows and successors alike.
+  List them first in the morning file, in the order to click them. Never start rows early, past
+  `max_parallel_builders` or `max_running_sessions`, to get around this: the caps protect the machine
+  and the plan.
+- **Step 0 in away mode says so** in one line, with the rows likely to need a successor overnight (a
+  long build, a round expected to run past `successor_at_context_tokens`), so the user can shorten
+  the queue or accept that those rows wait for the morning.
+
+*Why:* on 11/20/2026 two starts the user approved inside a notification-driven turn were refused and
+became cards; that night the coordinator started two builders early, five against a cap of three,
+because it could not start them later; on 11/22/2026 two successors waited all night as cards while
+away mode's standing permission promised a start.
+
 ## Modes
 
 One pattern, two modes. Everything not in this table is identical in both.
@@ -117,8 +143,8 @@ One pattern, two modes. Everything not in this table is identical in both.
 | | **present** | **away** |
 |---|---|---|
 | Chosen when | The user is here (default) | The user says they are leaving: "while I'm away", "overnight", "while I sleep" |
-| Decisions | Asked as they arise, batched (one question set, up to four questions, recommendation first) | Never asked. Each goes into the morning file (`references/morning-file.md`) |
-| Which rows start | Rows the user names or approves now | Only rows already approved before the user left, under the standing permission |
+| Decisions | Asked as they arise, recommendation first: one card per decision that gates a start or a send; only independent, low-stakes questions share a card (up to four). See "When a card is lost" | Never asked. Each goes into the morning file (`references/morning-file.md`) |
+| Which rows start | Rows the user names or approves now | Only rows already approved before the user left, under the standing permission; after the user leaves, each start is a card for the morning ("Starts the app refuses") |
 | A row needing a decision first | Ask, then start it | Do not start it; morning-file line |
 | A side session blocked on a question | Answer it if the answer is already decided; else ask the user here as a card and relay the answer word for word | Answer only from decisions already made; else the side session records it in its READY note and stops at a still point |
 
@@ -180,6 +206,19 @@ already made. The turn's closing box does not block messages; list it only if it
 question was open; the user answered the stale question and the side session sent a duplicate (it
 failed harmlessly). The user approved this rule on 11/21/2026.
 
+**When a card is lost.** A message the user types while a card is open cancels the card and every
+question on it, and the app asks that the questions not be repeated in the same turn. So nothing
+asked lives only on a card:
+- Every decision asked and not yet answered stays listed at the top of each reply, one line each,
+  under "Still waiting for your answer", until it is answered.
+- After a cancelled card, answer the user's message first. Ask the waiting decisions again as a card
+  only at the end of a later reply that asks nothing else, one card per gating decision.
+- A typed answer counts as an answer to an ordinary decision when it names the choice; record the
+  user's exact words. It never authorizes a reviewer send (step 7).
+
+*Why:* on 11/23/2026 four card sets were cancelled by incoming messages, each needing a re-ask later;
+a batch of four questions meant one interruption dropped all four.
+
 ## The run
 
 ### 0. Confirm before starting anything
@@ -198,6 +237,8 @@ Also in that message:
 - **A plain session would do.** If the run is one row, or its rows must run one after another
   (step 2.3), say in one line that a plain session handing off with carry-on costs less, and offer
   to stop.
+- **Away mode's starts.** Name the rows that will wait for the user's click in the morning if they
+  need a start overnight ("Starts the app refuses").
 - **A retired key.** If the config still has `successor_at_context_pct`, say in one line that it
   is retired and ignored, and name the token thresholds that apply instead (step 8).
 - **Routed rows** (step 2.5), asked in the same batch, one pair per routed row:
@@ -219,6 +260,49 @@ Also in that message:
 propose deferring Rare or Improbable rows whose consequence allows it. Rows that can lose user data
 are listed with no deferral recommendation. Every deferral is the user's; with no request, rows run
 in the order above.
+
+### 0a. The run-state file, and resuming a run
+
+**The run-state file.** After the yes, write `<notes folder>/<this session's short name>-RUN-STATE.md`
+and keep it current: after every start, card, stand-down and recorded READY note, and at each still
+point. It is what a successor coordinator reads instead of this session's memory. It holds:
+- this session's title and id; the notes folder new briefs name (for `notes_dir: "app"`, the full
+  path from this session's instructions, written out); the config path; the mode;
+- one line per side session: row, title, id, worktree, the notes folder its brief names, its latest
+  note's path, and its state (running, waiting on a card, stood down, finished);
+- every card this session proposed: task id, row, and "superseded: do not click" once it no longer
+  applies;
+- each earlier coordinator of this run, with any of its cards still showing.
+
+This session's id: `list_sessions` leaves out the session that calls it, so read the id from the
+`startedBy` of the first side session this session starts, and write "unknown" until then. Address
+every side session and predecessor by id, never by a title or a `linked: true` search: a detached
+session drops out of that search.
+
+**Resuming a run.** A coordinator taking over a run (a successor, or a new session the user starts
+to continue one) reads the predecessor's run-state file first (its carry-on block names it) and
+replaces step 0 with a short form: the inherited side sessions and their state, the cards still
+showing (which to click, which not), and what changed since the predecessor's last still point.
+The user's earlier yes covers the inherited rows and the unchanged config; new rows, a changed
+config or a change of mode still need the full step 0. Then:
+- **Re-point each inherited side session** that is running or has work left: one line by id, "Your
+  coordinator is now <title> (<id>); send your READY path and questions here." Clear an open
+  question first ("A side session with an open question cannot read your messages").
+- **Withdraw stale cards through the session that proposed them.** Only the proposing session can
+  withdraw a card (`dismiss_task` from any other answers "No pending task"). Ask the predecessor by
+  id to withdraw each one, with its task id. Until it confirms, list each as "do not click" in the top
+  block (away mode: the morning file's first section), and do not recommend archiving the
+  predecessor while one of its cards still shows.
+- **Read inherited READY notes where their briefs sent them.** A notes folder that holds a live
+  note keeps its owner session off the archive list (step 8: held), whichever coordinator owns it.
+- Write this session's own run-state file, naming the predecessor's.
+
+*Why:* across five coordinator handoffs on 11/20-23/2026: a successor could not withdraw its
+predecessor's successor card (a duplicate start waited one click away); a detached side session
+could no longer find its coordinator through `linked: true` and had to be re-pointed by message; a
+coordinator put a new READY path in its predecessor's folder, and live notes in older folders blocked
+an archive; and a successor coordinator restated the whole step 0 for a set the user had already
+approved.
 
 ### 1. Measure the baseline
 
@@ -291,7 +375,9 @@ row leaves the run. Queue the rest in the approved order.
   this session still never ends a process itself.
 
 A failed `start_session`: try once more; if it fails again, the row goes to the mode's decision
-place (present: ask; away: morning-file line) with the error, and the run goes on.
+place (present: ask; away: morning-file line) with the error, and the run goes on. A start refused
+because the user did not start this turn is not a failure: it becomes a card ("Starts the app
+refuses").
 
 ### 4. While they run
 
@@ -346,7 +432,8 @@ notes folder:
    - **Hung** (still working): never start a second writer beside it, and never stop it. The row
      goes to the mode's decision place with the evidence (state, last activity, worktree status).
    - **Ended without a note, or gone:** start one successor at a still point, under the standing
-     permission, if the row has attempts left (`max_attempts_per_row`, default 2, counting the
+     permission (in a turn the timer woke, that start is a card: "Starts the app refuses"), if the
+     row has attempts left (`max_attempts_per_row`, default 2, counting the
      first). The successor works in its own worktree and reads the stalled session's worktree and
      notes read-only, taking what is there before redoing anything. No attempts left: the row goes
      to the mode's decision place.
@@ -423,9 +510,21 @@ In this order, each write reported in one line with its path:
 ### 7. Decisions
 
 Collect every decision from the READY notes and from your own checks. Each carries what the user's
-instruction files require (likelihood, before/after, a recommendation). Present mode: ask, batched.
-Away mode: write the morning file (`references/morning-file.md`), and keep it current as notes
-arrive; it is the one place the user reads first.
+instruction files require (likelihood, before/after, a recommendation). Present mode: ask, one card
+per decision that gates a start or a send ("When a card is lost"). Away mode: write the morning file
+(`references/morning-file.md`), and keep it current as notes arrive; it is the one place the user
+reads first.
+
+**A sibling scan is a decision too, and the coordinator owns the offer.** A side session cannot make
+the project's after-fix offer itself (its brief forbids asking the user), so it names the candidate in
+its READY note's "Bug-echo candidate" section and the coordinator asks. Ask when the fix's shape is
+final: the reviewer accepted the round, or the row landed, whichever comes first (a round that is not
+accepted may change the fix, and a scan of the old shape is wasted). One card per sitting, covering
+every candidate that became final since the last one, each with its pattern, the recommended mode
+(identify-only or identify-and-fix, per the project's rule) and "skip". A yes starts one read-only
+side session for all of them, on the current main, excluding files in rounds still open (name them in
+its brief); a fix-mode scan is a build row like any other. A "none" candidate gets no card; list it in
+the step 8 report. Away mode: a line in the morning file's section 1, nothing started.
 
 A reviewer send is a decision of its own. List it with its recomputed fingerprint, in landing order.
 
@@ -443,7 +542,9 @@ words it (for collabo: the question carries `Fingerprint: <line>` and the approv
 `Send this review`, with the routing message, what the reviewer is asked to decide, and the
 before/after visible); after the user's own click, run the review skill's own authorize and send steps,
 and nothing else. collabo's `authorize` reads the asking session's own transcript, so the click must
-come here; one click authorizes one send. Never write the approval, never pass a flag that skips it,
+come here; one click authorizes one send, so each send gets its own card (two sends on one card
+authorize only the first). A typed answer ("send it") never authorizes a send: treat it as a yes to
+asking, and put the send card up in the same reply. Never write the approval, never pass a flag that skips it,
 and never send on any answer but the user's. Follow the review skill's rules as files when it is not
 loaded (for collabo: its "Preparing a round without it loaded" and authorized-send sections). Record
 the send in the review log through its own tool (6.2). Away mode: no sends; each waits in the morning
@@ -459,7 +560,18 @@ A session can hold something the user wants later (a link, a terminal command, a
 transcript is not kept forever.
 
 **Successors.** Start one only at a still point (carry-on's step 0), from a brief that carries the
-row's READY note and open items (and, for a review round, the reviewer's response).
+row's READY note and open items (and, for a review round, the reviewer's response). In a turn the
+user did not start, the start is a card ("Starts the app refuses").
+
+**Stand the old session down first.** A message queued to a stopped session wakes it, and it can
+resume the row while its successor is briefed on the same worktree. Before starting (or proposing)
+a successor, send the old session one line by id: "You are stood down from row <row>: stop, and do
+not act on any message queued before this one." Then measure: it is idle (`list_sessions`), and its
+worktree fingerprint still equals its last note's (`measure_ready.py worktree-hash`). Only then
+start the successor, and mark the old session stood down in the run-state file. A session that
+resumed anyway: record it, do not start the successor, and take the row to the mode's decision place.
+*Why:* on 11/22/2026 a resent decision woke a stopped session, which resumed editing while its
+successor was being briefed on the same worktree; the successor caught it only by the fingerprint.
 
 **When a side session needs a successor.** Check at each round boundary, before sending the session
 its next round or follow-up (step 4). Read the context figure in its latest READY note (the side
@@ -488,8 +600,9 @@ figure that triggered it (away mode: a morning-file line). The old session is th
 the archive checks below, never archived by this session.
 
 **The same check for this session.** At each still point between READY notes, measure your own
-context with `get_usage`. At or above `successor_at_context_tokens`, or after a compaction, hand off
-through carry-on and tell the user which session to talk to. Past `successor_hard_ceiling_tokens`,
+context with `get_usage`. At or above `successor_at_context_tokens`, or after a compaction, bring
+the run-state file up to date, hand off through carry-on (its block names the run-state file, and
+the successor resumes from it: step 0a) and tell the user which session to talk to. Past `successor_hard_ceiling_tokens`,
 start nothing new; hand off at the next still point.
 
 **When a side session is finished.** All four hold, each measured now, not remembered:
@@ -517,9 +630,10 @@ End of run: every row is recorded or has a morning-file line; the board is curre
 left running. Then report: rows done, rows skipped and why, every write made, every decision waiting.
 If this session itself should hand off, use carry-on.
 
-## Checks from the first run
+## Checks from earlier runs
 
-Each of these happened in the 11/19-20/2026 run; each is a step above, listed here with its evidence.
+Each of these happened in a run on Stuffolio (the first on 11/19-20/2026, later ones as dated); each
+is a step above, listed here with its evidence.
 
 | Check | Why |
 |---|---|
@@ -531,6 +645,11 @@ Each of these happened in the 11/19-20/2026 run; each is a step above, listed he
 | Name your own stray processes before blaming another session | A side session read its own 73 orphaned test-runtime processes as another session's run; the coordinator found it |
 | Every question asked in the coordinator's session; the coordinator sends reviews after the user's click there (second run) | A side session's send question sat open for hours while the coordinator reported it as "whenever you like"; each answer meant leaving the coordinator's session and finding the way back |
 | Clear a side session's open question before messaging it (second run) | A "superseded, don't send" message never reached a side session while its send question was open; the user answered the stale question and the side session sent a duplicate (failed harmlessly) |
+| A start in a turn the user did not start is a card, never an early start (11/20-22/2026) | Starts approved in notification-driven turns were refused; one coordinator started builders early, over the cap, to get around it; two successors waited all night as cards |
+| A run-state file, and a short resume form of step 0 (11/20-23/2026) | Five coordinator handoffs lost the coordinator's own id, folder and cards: a predecessor's card could not be withdrawn, detached side sessions lost their coordinator, a READY path went to the wrong folder |
+| Stand a session down before starting its successor (11/22/2026) | A queued message woke a stopped session, which resumed editing while its successor was being briefed on the same worktree |
+| One card per gating decision; nothing asked lives only on a card (11/22-23/2026) | Typed messages cancelled four card sets of up to four questions each; a typed "send it" could not authorize a send, so a second card was needed |
+| The coordinator offers the sibling scan when a fix becomes final (11/22/2026) | A588, A581 and A448 landed and no session offered bug-echo: the side sessions could not ask, and no step owned it. The user had to ask; the scan then found 2 bugs and about 40 watch sites |
 
 ## Revisit (after 2 to 3 runs)
 
@@ -559,5 +678,12 @@ Promote, change or retire this skill on evidence. At the revisit, check:
   `pace_margin_pct` and `max_running_sessions` from that.
 - Which rows were marked routed, and did any ordinary row stop for re-tiering? Did a round cap or a
   moved release target ever hold a round?
+- How many starts became cards ("Starts the app refuses"), and how long did each wait for a click?
+  Did step 0's away-mode warning change what the user queued?
+- Did a successor coordinator resume from the run-state file without asking the user what the file
+  already held? Was any stale card clicked, or withdrawn by its predecessor?
+- How many cards were cancelled by a typed message, and was any waiting decision lost anyway?
+- How many bug-echo cards were asked, how many scans ran, and what did each find? Did the user
+  still have to ask for one?
 
 Record the answers beside this file before changing it.

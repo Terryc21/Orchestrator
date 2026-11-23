@@ -19,6 +19,13 @@ session: its link and the exact question it is asking, nothing else. When the us
 line also becomes a card in the coordinator's session (SKILL.md, "How questions reach the user").
 "None" when none is open.
 
+## 0a. Cards to click, in this order (and cards not to click)
+
+Every start the app refused overnight ("Starts the app refuses"): queued rows and successors, one line
+each with the card's session title, its row, why it waits, and what clicking it starts. Then every
+card still showing that must not be clicked (superseded, or a predecessor's not yet withdrawn), with
+the reason. "None" when there are none.
+
 ## 1. Decisions (answer these first; sends wait on some)
 
 | # | Item | Question | Likelihood | Recommended |
