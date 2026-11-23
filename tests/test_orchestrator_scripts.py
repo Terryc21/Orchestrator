@@ -265,6 +265,54 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(r.stdout.count("PASS"), 2)
 
+    def note_with_decisions(self, *likelihood_cells, config=None):
+        note = self.standard_note()
+        rows = "".join(f"| R{i} | finding | {c} | before/after | none | defer |\n"
+                       for i, c in enumerate(likelihood_cells, 1))
+        note.write_text(note.read_text() + "\n## Open decisions\n\nOne row per decision.\n\n"
+                        "| Row | Decision or finding | Likelihood | Before / after for the user | Data at risk | "
+                        "Recommendation |\n|---|---|---|---|---|---|\n" + rows + "\n## Proposed ledger text\n")
+        extra = []
+        if config is not None:
+            cfg = self.dir / "c.json"
+            cfg.write_text(json.dumps(config))
+            extra = ["--config", str(cfg)]
+        return self.check(note, *extra)
+
+    def test_likelihood_on_the_scale_is_info_not_pass(self):
+        r = self.note_with_decisions("🟡 **Unlikely** · 5g (reasoned)", '🟢 **Rare** · reviewer "Rare"',
+                                     "❔ **uncertain** · no trace yet", "n/a")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("INFO likelihood: 4 row(s), each on the scale", r.stdout)
+        self.assertEqual(r.stdout.count("PASS"), 2)  # still only the measured claims
+
+    def test_off_scale_or_empty_likelihood_fails_by_row(self):
+        r = self.note_with_decisions("🟡 **Likely**", "Possible", "", "Low")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL likelihood: 3 of 4 row(s)", r.stdout)
+        for row in ("R2: Possible", "R3: (empty)", "R4: Low"):
+            self.assertIn(row, r.stdout)
+
+    def test_unlikely_is_not_read_as_likely(self):
+        r = self.note_with_decisions("Unlikelyish", config={"likelihood_levels": ["Likely"]})
+        self.assertIn("FAIL likelihood", r.stdout)
+
+    def test_the_users_own_scale_replaces_the_default(self):
+        r = self.note_with_decisions("High", "Low", config={"likelihood_levels": ["High", "Medium", "Low"]})
+        self.assertIn("INFO likelihood: 2 row(s), each on the scale", r.stdout)
+        r = self.note_with_decisions("Rare", config={"likelihood_levels": ["High", "Medium", "Low"]})
+        self.assertIn("FAIL likelihood", r.stdout)
+
+    def test_a_note_without_open_decisions_skips(self):
+        r = self.check(self.standard_note())
+        self.assertIn("SKIP likelihood", r.stdout)
+
+    def test_the_shipped_scale_and_the_script_agree(self):
+        text = (MEASURE.parent.parent / "references" / "likelihood.md").read_text()
+        for level in ("Probable", "Likely", "Unlikely", "Rare", "Improbable", "uncertain"):
+            self.assertIn(f"**{level}**", text)
+        self.assertIn("| n/a |", text)
+
     def test_edit_after_the_note_fails_hash_and_worktree(self):
         note = self.standard_note()
         (self.wt / "a.txt").write_text("late edit\n")

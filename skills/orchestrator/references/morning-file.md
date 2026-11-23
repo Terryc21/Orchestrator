@@ -28,6 +28,8 @@ the reason. "None" when there are none.
 
 ## 1. Decisions (answer these first; sends wait on some)
 
+Likelihood written level first, as in the READY notes (`references/likelihood.md`).
+
 | # | Item | Question | Likelihood | Recommended |
 |---|---|---|---|---|
 

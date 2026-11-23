@@ -59,7 +59,10 @@ whether the fixes got a second pass.>
 
 ## Open decisions
 
-One row per decision or open finding. Every row has a likelihood.
+One row per decision or open finding. Every row has a likelihood, written level first as
+`references/likelihood.md` shows (for example `🟡 **Unlikely** · 5g (reasoned)`), or on the user's
+own scale when the brief names one. `measure_ready.py` fails a row whose Likelihood cell has no
+level from the scale.
 
 | Row | Decision or finding | Likelihood | Before / after for the user | Data at risk | Recommendation |
 |---|---|---|---|---|---|

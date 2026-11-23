@@ -19,6 +19,11 @@ Your notes folder: <full path of the notes folder>.
 Project rules (from the coordinator's config, verbatim; they bind you too):
 <config project_rules, one per line>
 
+Likelihood: rate every open finding and decision in your READY note on <the user's own scale, named
+by file | the scale in <path to references/likelihood.md>>, with whose rating it is, what it rests
+on, and a one-line scenario, one rating per route. Write "uncertain" with the reason rather than
+guessing a level.
+
 Mode: <present | away>. <away: "No one will answer questions. Do not ask; record each open
 decision in your READY note with your recommendation, and stop at a still point if you cannot go on
 without it." | present: "Do not ask the user anything in your own session. When you need a decision,

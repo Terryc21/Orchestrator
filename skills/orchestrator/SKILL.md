@@ -63,7 +63,8 @@ This skill adds coordination only. It does not restate, and must not contradict:
 | A still point, or handing this session off | carry-on (config `carry_on_config`) | A second handoff procedure |
 | Anything a reviewer will read (handoff, fingerprint, send) | collabo, including its "Preparing a round without it loaded" section | Any send step |
 | Ledger rules (backups, verifier, status changes) | The ledger skill and the project's `project_rules` | Ledger format |
-| Wording, dates, paths, model routing, weeds check, opportunistic findings, before/after narrative, likelihood on every issue | The user's CLAUDE.md and memory | Copies of those rules |
+| Wording, dates, paths, model routing, weeds check, opportunistic findings, before/after narrative | The user's CLAUDE.md and memory | Copies of those rules |
+| The likelihood scale every finding and decision is rated on | The user's own scale where their instruction files define one; otherwise `references/likelihood.md`, the default that ships with this skill | A second scale beside the user's |
 | Whether a fix earns a sibling scan, and its mode | The project's after-fix rule in its instruction files (for example, a CLAUDE.md rule to offer bug-echo after a significant fix); the scan itself is the bug-echo skill's | When to offer the scan, which step 7 owns |
 
 Where an instruction file is stricter than this skill, it wins. Where the two conflict in any
@@ -85,6 +86,7 @@ Files beside this one, read when a step says so:
 - `references/brief.md`: the side-session brief
 - `references/ready-note.md`: the READY note every side session writes
 - `references/morning-file.md`: the away-mode decision queue
+- `references/likelihood.md`: the default likelihood scale, and how a rating is written
 
 ## Where it runs, and the tools it needs
 
@@ -256,9 +258,10 @@ Also in that message:
    those separately with the reason.
 3. No ledger configured: rows come only from the user; ask for them.
 
-**Triage, only when the user asks.** Rate each candidate row (likelihood, data at risk, size) and
-propose deferring Rare or Improbable rows whose consequence allows it. Rows that can lose user data
-are listed with no deferral recommendation. Every deferral is the user's; with no request, rows run
+**Triage, only when the user asks.** Rate each candidate row (likelihood on the scale "Other skills
+and rules" names, data at risk, size) and propose deferring Rare or Improbable rows whose
+consequence allows it. Uncertain rows, and rows that can lose user data, are listed with no deferral
+recommendation. Every deferral is the user's; with no request, rows run
 in the order above.
 
 ### 0a. The run-state file, and resuming a run
@@ -509,8 +512,9 @@ In this order, each write reported in one line with its path:
 
 ### 7. Decisions
 
-Collect every decision from the READY notes and from your own checks. Each carries what the user's
-instruction files require (likelihood, before/after, a recommendation). Present mode: ask, one card
+Collect every decision from the READY notes and from your own checks. Each carries a likelihood,
+written as `references/likelihood.md` shows unless the user's own scale applies, and whatever else
+the user's instruction files require (before/after, a recommendation). Present mode: ask, one card
 per decision that gates a start or a send ("When a card is lost"). Away mode: write the morning file
 (`references/morning-file.md`), and keep it current as notes arrive; it is the one place the user
 reads first.

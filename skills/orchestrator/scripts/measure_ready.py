@@ -21,6 +21,10 @@ Checks:
   processes    config `processes` still running (INFO: they may be another session's)
   slots        build slots held (INFO), read through build_slot.py status --config
   stamp        the note file's modification time (use this, not times written in the note)
+  likelihood   every row of the note's "Open decisions" table has a Likelihood cell naming a level
+               from the scale (config `likelihood_levels`, else references/likelihood.md's words);
+               FAIL names each row that does not. A clean table reports INFO, not PASS, so it never
+               turns an otherwise unmeasured note into a pass
 
 Not checked here (stay manual, step 5): whose a running process is, and claims about code.
 
@@ -92,6 +96,46 @@ def load_config(path):
         return {}
     with open(os.path.expanduser(path), encoding="utf-8") as f:
         return json.load(f)
+
+
+DEFAULT_LIKELIHOOD_LEVELS = ["Probable", "Likely", "Unlikely", "Rare", "Improbable", "uncertain", "n/a"]
+
+
+def has_level(cell, levels):
+    """Whether a table cell names one of the levels as a whole word ("Unlikely" is not "Likely")."""
+    return any(re.search(rf"(?<![\w/-]){re.escape(lv)}(?![\w/-])", cell, re.IGNORECASE) for lv in levels)
+
+
+def check_likelihood(text, cfg):
+    levels = cfg.get("likelihood_levels") or DEFAULT_LIKELIHOOD_LEVELS
+    section = re.search(r"^## Open decisions[^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    if not section:
+        report("SKIP", "likelihood", "note has no '## Open decisions' section")
+        return
+    table = [ln.strip() for ln in section.group(1).splitlines() if ln.strip().startswith("|")]
+    if not table:
+        report("SKIP", "likelihood", "no table under 'Open decisions'")
+        return
+    header = [c.strip().lower() for c in table[0].strip("|").split("|")]
+    if "likelihood" not in header:
+        report("FAIL", "likelihood", "the 'Open decisions' table has no Likelihood column")
+        return
+    col = header.index("likelihood")
+    rows = [r for r in table[1:] if not set(r.replace("|", "").strip()) <= set("-: ")]
+    if not rows:
+        report("SKIP", "likelihood", "the 'Open decisions' table has no rows")
+        return
+    bad = []
+    for r in rows:
+        cells = [c.strip() for c in r.strip("|").split("|")]
+        cell = cells[col] if col < len(cells) else ""
+        if not has_level(cell, levels):
+            bad.append(f"{cells[0] or '?'}: {cell or '(empty)'}")
+    if bad:
+        report("FAIL", "likelihood", f"{len(bad)} of {len(rows)} row(s) name no level from "
+               f"{', '.join(levels)}: " + "; ".join(bad))
+    else:
+        report("INFO", "likelihood", f"{len(rows)} row(s), each on the scale")
 
 
 def line_path_after(text, label):
@@ -249,6 +293,7 @@ def check(a):
     check_hashes(text)
     check_worktree(text)
     check_fingerprint(text, cfg, a.no_fingerprint)
+    check_likelihood(text, cfg)
     info_processes(cfg)
     info_slots(a.config)
     stamp = time.strftime("%m/%d/%Y %H:%M:%S %Z", time.localtime(os.stat(a.note).st_mtime))
