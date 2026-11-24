@@ -78,7 +78,7 @@ string run by a shell, quoting and all). A default applies when the field is mis
 | `board.upload` | string (plain words) | optional | none | step 6.3 | Upload steps the coordinator follows by hand | Board refresh skipped |
 | `build_gate` | list of strings (plain words) | optional | [] | brief | Gate checks written out, used only when `builds.gate_command` is missing | No gate at all; said in step 0 |
 | `processes` | list of strings | optional | [] | steps 4a, 5 | Exact process names to look for when re-measuring | Stray-process reading skipped |
-| `single_writer_files` | list of strings (paths) | optional | [] | step 2 | Files every row edits, shared only by mechanical merge | None |
+| `single_writer_files` | list of strings (repo-relative paths or globs) | optional | [] | steps 2, 4a, 5 | Files every row edits, shared only by mechanical merge; `measure_ready.py overlap` reports two rows changing one as INFO, not FAIL | None |
 | `worktree_setup` | list of strings (plain words) | optional | [] | brief | Steps a fresh worktree needs before it can build | None |
 | `project_rules` | list of strings | optional | [] | setup, brief | Rules the coordinator and every side session follow | None |
 

@@ -292,8 +292,9 @@ point. It is what a successor coordinator reads instead of this session's memory
 - this session's title and id; the notes folder new briefs name (for `notes_dir: "app"`, the full
   path from this session's instructions, written out); the config path and its SHA-256; the mode;
   the bundle commit this session read the skill at;
-- one line per side session: row, title, id, worktree, the notes folder its brief names, its latest
-  note's path, and its state (running, waiting on a card, stood down, finished);
+- one line per side session: row, title, id, worktree, the files it owns (step 2.2, plus any granted
+  since: step 4), any row it is stacked with, the notes folder its brief names, its latest note's
+  path, and its state (running, waiting on a card, stood down, finished);
 - every card this session proposed: task id, row, and "superseded: do not click" once it no longer
   applies;
 - each earlier coordinator of this run, with any of its cards still showing.
@@ -361,6 +362,9 @@ For each candidate row:
    after the other, or as a stack where each builds on the previous one's patch, with the landing
    order written in both READY notes. A file that every row edits (the config's `single_writer_files`,
    such as a string catalog) may be shared only when the merge is mechanical; both READY notes say so.
+   A file set can grow after the row starts, so this check is not only made here: it is made again
+   when a side session asks for a file (step 4), at each timer firing (step 4a, "File watch") and on
+   each READY note (step 5, item 3).
 4. **Pick the model the user's model-routing rule recommends for this row.** Apply the rule to the
    row's brief as the side session will, so its own check matches and it never stops to ask. Where
    the user has no such rule, use config `models`: a build or fix is the build model; a design pass
@@ -427,6 +431,13 @@ refuses").
   reason.
 - A question from a side session: answer it only from decisions already made; otherwise handle it
   per the mode table.
+- **A side session asking for a file outside its list** (the brief sends it here before it edits
+  one): run `measure_ready.py overlap` (step 4a, "File watch") and read the run-state file. No other
+  row in the run owns the file or has changed it: reply "granted" in one line, and add the file to
+  that row's list in the run-state file. Another row owns or changed it: reply "stop at a still
+  point", and take the pair to the mode's decision place: one after the other, or a stack with a
+  landing order (step 2.3). Granting is step 2's own check, not a user decision, so away mode grants
+  too.
 - A side session's question for the user arrives here (the brief sends it here): ask it as a card
   and relay the answer ("How questions reach the user"). A report that it asked the user directly
   anyway: the top block, with a card. Away mode: neither should happen (the brief says not to ask);
@@ -455,6 +466,18 @@ start the next timer. Stop the timer when no side session is running.
   whose READY note is written. A simulator no running side session owns goes to the mode's
   decision place.
 - Never stop a build, a simulator or a session yourself.
+
+**File watch, at each firing.** Run
+`python3 -I "<skill dir>/scripts/measure_ready.py" overlap --config <config>` with one
+`--row <short name> <worktree> <its files, from the run-state file>` per running side session, one
+`--stack A,B` per stacked pair, and `--ignore` for files the config's `worktree_setup` adds. It
+reads `git status` only and never writes a worktree or its index. Act on what it reports:
+- FAIL `outside`: a row changed a file it was not given. Ask it by id, in one line, which file and
+  why. If no other row owns or changed the file, grant it as step 4 does; otherwise as below.
+- FAIL `shared`: two rows changed the same file. Tell the row that does not own it (both, if neither
+  does) to stop at a still point, take the pair to the mode's decision place with the files, and
+  start nothing that touches those files until it is settled.
+- Never revert, stash or edit a side session's worktree yourself.
 
 **What counts as stalled**, measured with `list_sessions` (state and `lastActivityAt`) and the
 notes folder:
@@ -517,7 +540,11 @@ hand. Before recording anything, each of these must hold:
    note's line exactly. No review skill or no fingerprint command: skip, and say so in the record.
 3. **Worktree:** `git -C <worktree> status --short` shows exactly the files the note claims, on the
    base the note names, and nothing committed on the branch unless the note says so; and the
-   note's worktree fingerprint still matches, so nothing changed after the note was written.
+   note's worktree fingerprint still matches, so nothing changed after the note was written. Then
+   run `measure_ready.py overlap` with this row and every other running row (step 4a, "File
+   watch"): every changed file is one the row owns or was granted, and none is also changed in
+   another row outside a stack. A FAIL here is not a note to correct: record nothing for the row,
+   and take it to the mode's decision place with the files.
 4. **Stray processes:** no build, test or tool process the side session started is still running
    (config `processes`). Rule out your own processes first. If one is the side session's, message
    that session to end it by exact PID; if the session is gone, name the PID to the user (away
@@ -689,6 +716,7 @@ is a step above, listed here with its evidence.
 | A run-state file, and a short resume form of step 0 (11/20-23/2026) | Five coordinator handoffs lost the coordinator's own id, folder and cards: a predecessor's card could not be withdrawn, detached side sessions lost their coordinator, a READY path went to the wrong folder |
 | Stand a session down before starting its successor (11/22/2026) | A queued message woke a stopped session, which resumed editing while its successor was being briefed on the same worktree |
 | One card per gating decision; nothing asked lives only on a card (11/22-23/2026) | Typed messages cancelled four card sets of up to four questions each; a typed "send it" could not authorize a send, so a second card was needed |
+| A row's file set is checked again at each wake, not only when rows are chosen (11/23/2026) | 5j edited a test outside its files (11/21) and 5w added a file its brief allowed (11/21); neither collided, but only the side sessions themselves checked, and step 5 compared a worktree with its own note, not with its brief |
 | The coordinator offers the sibling scan when a fix becomes final (11/22/2026) | A588, A581 and A448 landed and no session offered bug-echo: the side sessions could not ask, and no step owned it. The user had to ask; the scan then found 2 bugs and about 40 watch sites |
 
 ## Revisit (after 2 to 3 runs)
@@ -725,6 +753,8 @@ Promote, change or retire this skill on evidence. At the revisit, check:
 - How many cards were cancelled by a typed message, and was any waiting decision lost anyway?
 - How many bug-echo cards were asked, how many scans ran, and what did each find? Did the user
   still have to ask for one?
+- How many files did side sessions ask for, and how many did the file watch find first? Did either
+  ever find two rows on one file, and what did the user choose?
 - Did a successor that resumed from files (the exception at the top of this file) drift from the
   procedure, or resume something the earlier yes did not cover? How often did it stop for the typed
   command, and was each stop right?

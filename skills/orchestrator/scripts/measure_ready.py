@@ -3,6 +3,8 @@
 
   measure_ready.py check NOTE [--config CONFIG] [--no-fingerprint]
   measure_ready.py worktree-hash WORKTREE
+  measure_ready.py overlap --row LABEL WORKTREE [OWNED ...] [--row ...] [--stack A,B] [--ignore GLOB]
+                           [--config CONFIG]
 
 check reads the note and measures what it claims, printing one line per check:
   PASS / FAIL  a claim measured now (exit 1 if any FAIL; exit 3 if nothing at all passed)
@@ -31,8 +33,24 @@ Not checked here (stay manual, step 5): whose a running process is, and claims a
 worktree-hash prints "worktree-hash <sha256> files=<n> head=<commit>": a SHA-256 over HEAD and
 every changed, added, deleted or untracked (not ignored) file with its content hash. A side session
 writes it into its note as its last act; any later edit changes it.
+
+overlap lists the files each running row has changed (git status: changed, added, deleted, renamed
+both ways, untracked) and compares them with the files the row owns and with every other row, so a
+row whose file set grew mid-run is caught at the next wake, not at landing (SKILL.md step 4a):
+  files        INFO per row: how many files it changed, and which
+  outside      FAIL names each changed file the row was not given (OWNED entries may be globs);
+               SKIP for a row given with no OWNED list. A stacked partner's files and the config's
+               single_writer_files count as given
+  shared       FAIL names each file changed in two rows, unless the pair was passed as --stack or
+               the file is in single_writer_files (then INFO); PASS when no file is in two rows
+--ignore leaves out files the worktree setup adds (e.g. ".claude/*"). Exit 1 on any FAIL, 3 when
+nothing was measured.
+
+Every git call here is read-only: git runs with --no-optional-locks, so even git status does not
+refresh a side session's index.
 """
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -66,13 +84,17 @@ def sha256(path):
 
 
 def git(worktree, *args):
-    return subprocess.run(["git", "-C", worktree, *args], capture_output=True, check=True).stdout
+    # --no-optional-locks: a read must never write a side session's index (git status would
+    # otherwise refresh it).
+    return subprocess.run(["git", "--no-optional-locks", "-C", worktree, *args],
+                          capture_output=True, check=True).stdout
 
 
-def worktree_hash(worktree):
-    head = git(worktree, "rev-parse", "HEAD").decode().strip()
+def status_entries(worktree):
+    """(code, path, source) for every changed, added, deleted or untracked (not ignored) path;
+    source is the old path of a rename or copy, else None."""
     raw = git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all")
-    entries = []
+    out = []
     parts = raw.split(b"\0")
     i = 0
     while i < len(parts):
@@ -80,9 +102,18 @@ def worktree_hash(worktree):
         i += 1
         if not item:
             continue
-        code, path = item[:2], item[3:]
+        code, path, source = item[:2], item[3:], None
         if code[0] in "RC":  # a rename or copy carries its source path next
+            source = parts[i].decode("utf-8", "surrogateescape")
             i += 1
+        out.append((code, path, source))
+    return out
+
+
+def worktree_hash(worktree):
+    head = git(worktree, "rev-parse", "HEAD").decode().strip()
+    entries = []
+    for code, path, _ in status_entries(worktree):
         full = os.path.join(worktree, path)
         content = sha256(full) if os.path.isfile(full) else "absent"
         entries.append(f"{path}\t{code}\t{content}")
@@ -286,6 +317,84 @@ def info_slots(config_path):
     report("INFO", "slots", "; ".join(held) if held else "no slots held")
 
 
+def matches(path, patterns):
+    return any(fnmatch.fnmatchcase(path, p) for p in patterns)
+
+
+def overlap(a):
+    cfg = load_config(a.config)
+    shared = list(cfg.get("single_writer_files") or [])
+    rows = []
+    for spec in a.row:
+        if len(spec) < 2:
+            print(f"--row needs a label and a worktree: {' '.join(spec)}", file=sys.stderr)
+            return 2
+        rows.append((spec[0], spec[1], spec[2:]))
+    partners = {}
+    for pair in a.stack:
+        x, _, y = pair.partition(",")
+        partners.setdefault(x, set()).add(y)
+        partners.setdefault(y, set()).add(x)
+    owned = {label: list(own) for label, _, own in rows}
+    changed = {}
+    for label, wt, _ in rows:
+        if not os.path.isdir(wt):
+            report("FAIL", "files", f"{label}: {wt}: missing")
+            continue
+        try:
+            entries = status_entries(wt)
+        except (subprocess.CalledProcessError, OSError) as e:
+            err = getattr(e, "stderr", b"") or b""
+            report("FAIL", "files", f"{label}: {wt}: cannot read it as a git worktree "
+                   f"({err.decode(errors='replace').strip()[:120] or e})")
+            continue
+        paths = {p for _, path, src in entries for p in (path, src) if p}
+        paths = sorted(p for p in paths if not matches(p, a.ignore))
+        changed[label] = set(paths)
+        listed = ", ".join(paths[:10]) + (f", and {len(paths) - 10} more" if len(paths) > 10 else "")
+        report("INFO", "files", f"{label}: {len(paths)} changed" + (f": {listed}" if paths else ""))
+    for label, _, own in rows:
+        if label not in changed:
+            continue
+        if not own:
+            report("SKIP", "outside", f"{label}: no owned files given")
+            continue
+        given = own + shared + [g for p in partners.get(label, ()) for g in owned.get(p, [])]
+        extra = sorted(p for p in changed[label] if not matches(p, given))
+        if extra:
+            report("FAIL", "outside", f"{label} changed {len(extra)} file(s) it was not given: "
+                   + ", ".join(extra))
+        else:
+            report("PASS", "outside", f"{label}: every changed file is one it owns")
+    labels = list(changed)
+    collided = False
+    for i, x in enumerate(labels):
+        for y in labels[i + 1:]:
+            both = changed[x] & changed[y]
+            if not both:
+                continue
+            stacked = y in partners.get(x, ())
+            expected = sorted(p for p in both if stacked or matches(p, shared))
+            unexpected = sorted(both - set(expected))
+            if expected:
+                why = "stacked" if stacked else "single_writer_files"
+                report("INFO", "shared", f"{x} and {y} both changed ({why}): " + ", ".join(expected))
+            if unexpected:
+                collided = True
+                report("FAIL", "shared", f"{x} and {y} both changed: " + ", ".join(unexpected))
+    if len(labels) > 1 and not collided:
+        report("PASS", "shared", f"no file changed in two of {len(labels)} rows, beyond stacks and "
+               "single_writer_files")
+    fails, passes = results.count("FAIL"), results.count("PASS")
+    print(f"---- {fails} failed, {passes} passed, {results.count('SKIP')} skipped")
+    if fails:
+        return 1
+    if not passes:
+        print("---- nothing was measured (exit 3)")
+        return 3
+    return 0
+
+
 def check(a):
     with open(a.note, encoding="utf-8") as f:
         text = f.read()
@@ -317,7 +426,18 @@ def main():
     c.add_argument("--no-fingerprint", action="store_true")
     w = sub.add_parser("worktree-hash")
     w.add_argument("worktree")
+    o = sub.add_parser("overlap")
+    o.add_argument("--row", action="append", nargs="+", required=True, metavar="ITEM",
+                   help="LABEL WORKTREE [OWNED ...]: one per running row; OWNED are repo-relative "
+                        "paths or globs")
+    o.add_argument("--stack", action="append", default=[], metavar="A,B",
+                   help="two rows stacked on purpose (step 2.3); files they share are expected")
+    o.add_argument("--ignore", action="append", default=[], metavar="GLOB",
+                   help="leave out matching paths, e.g. files the worktree setup adds")
+    o.add_argument("--config")
     a = p.parse_args()
+    if a.cmd == "overlap":
+        return overlap(a)
     if a.cmd == "worktree-hash":
         got, n, head = worktree_hash(a.worktree)
         print(f"worktree-hash {got} files={n} head={head}")

@@ -57,7 +57,11 @@ Base: <commit> (the remote's main branch, measured <MM/DD/YYYY HH:MM>). <Stacked
 with its SHA-256, in landing order> | Not stacked.>
 
 Files you own: <list>. Do not edit any other file. <Shared files, if any: <file>, merged
-mechanically at landing; say so in your READY note.>
+mechanically at landing; say so in your READY note.> If your work needs a file not on this list,
+send the coordinator one line naming the file and why before editing it, and wait for its answer
+(in away mode too: the coordinator answers this itself). Edit it only once it is granted; if it
+says to stop, stop at a still point. The coordinator also compares your worktree with your list
+at each check.
 
 Read first: <the row's ledger entry, its design file with SHA-256 to check, prior READY notes>.
 

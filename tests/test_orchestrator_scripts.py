@@ -408,6 +408,118 @@ class MeasureTests(unittest.TestCase):
         self.assertIn("INFO slots: no slots held", r.stdout)
 
 
+class OverlapTests(unittest.TestCase):
+    """measure_ready.py overlap: a row's file set that grew mid-run is caught at the next wake."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name).resolve()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def repo(self, name, files=("a.txt", "b.txt", "s.txt")):
+        wt = self.dir / name
+        wt.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=wt, env=GIT_ENV, check=True)
+        for f in files:
+            (wt / f).write_text("base\n")
+        subprocess.run(["git", "add", "."], cwd=wt, env=GIT_ENV, check=True)
+        subprocess.run(["git", "commit", "-qm", "base"], cwd=wt, env=GIT_ENV, check=True)
+        return wt
+
+    def overlap(self, *args):
+        return subprocess.run([PY, "-I", str(MEASURE), "overlap", *args],
+                              capture_output=True, text=True, timeout=60)
+
+    def test_disjoint_rows_inside_their_files_pass(self):
+        a, b = self.repo("a"), self.repo("b")
+        (a / "a.txt").write_text("x\n")
+        (b / "b.txt").write_text("y\n")
+        r = self.overlap("--row", "5a", str(a), "a.txt", "--row", "5b", str(b), "b.txt")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PASS shared", r.stdout)
+
+    def test_a_file_outside_the_rows_list_fails_by_name(self):
+        a = self.repo("a")
+        (a / "a.txt").write_text("x\n")
+        (a / "new.swift").write_text("grew\n")
+        r = self.overlap("--row", "5a", str(a), "a.txt")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL outside", r.stdout)
+        self.assertIn("new.swift", r.stdout)
+
+    def test_owned_entries_may_be_globs(self):
+        a = self.repo("a")
+        (a / "Tests").mkdir()
+        (a / "Tests" / "T1.swift").write_text("t\n")
+        r = self.overlap("--row", "5a", str(a), "Tests/*")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_same_file_in_two_rows_fails_unless_stacked(self):
+        a, b = self.repo("a"), self.repo("b")
+        (a / "s.txt").write_text("x\n")
+        (b / "s.txt").write_text("y\n")
+        r = self.overlap("--row", "5a", str(a), "--row", "5b", str(b))
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL shared: 5a and 5b both changed: s.txt", r.stdout)
+        r = self.overlap("--row", "5a", str(a), "s.txt", "--row", "5b", str(b), "b.txt",
+                         "--stack", "5a,5b")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("INFO shared: 5a and 5b both changed (stacked): s.txt", r.stdout)
+        self.assertIn("PASS outside: 5b", r.stdout)  # its stack partner's files count as given
+
+    def test_single_writer_file_from_the_config_is_info(self):
+        a, b = self.repo("a"), self.repo("b")
+        (a / "s.txt").write_text("x\n")
+        (b / "s.txt").write_text("y\n")
+        cfg = self.dir / "orchestrator.json"
+        cfg.write_text(json.dumps({"single_writer_files": ["s.txt"]}))
+        r = self.overlap("--row", "5a", str(a), "a.txt", "--row", "5b", str(b), "b.txt",
+                         "--config", str(cfg))
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("(single_writer_files): s.txt", r.stdout)
+
+    def test_rename_counts_both_paths_and_ignore_leaves_setup_files_out(self):
+        a, b = self.repo("a"), self.repo("b")
+        subprocess.run(["git", "mv", "s.txt", "moved.txt"], cwd=a, env=GIT_ENV, check=True)
+        (b / "s.txt").write_text("y\n")
+        (a / ".claude").mkdir()
+        (a / ".claude" / "link").write_text("setup\n")
+        r = self.overlap("--row", "5a", str(a), "--row", "5b", str(b), "--ignore", ".claude/*")
+        self.assertIn("FAIL shared: 5a and 5b both changed: s.txt", r.stdout)
+        self.assertNotIn(".claude", r.stdout)
+
+    def test_missing_worktree_is_a_fail_not_a_crash(self):
+        r = self.overlap("--row", "5a", str(self.dir / "gone"), "a.txt")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("FAIL files: 5a", r.stdout)
+
+    def test_one_row_with_no_list_measures_nothing(self):
+        a = self.repo("a")
+        r = self.overlap("--row", "5a", str(a))
+        self.assertEqual(r.returncode, 3, r.stdout)
+
+    def test_reading_never_writes_the_side_sessions_index(self):
+        a = self.repo("a")
+        index = a / ".git" / "index"
+        before = index.read_bytes()
+        later = time.time() + 5
+        os.utime(a / "a.txt", (later, later))  # stat changed, content not: a plain status would refresh
+        r = self.overlap("--row", "5a", str(a), "a.txt")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        subprocess.run([PY, "-I", str(MEASURE), "worktree-hash", str(a)], check=True,
+                       capture_output=True)
+        self.assertEqual(index.read_bytes(), before)
+
+    def test_skill_md_and_brief_name_the_check(self):
+        skill = (SKILL_DIR / "SKILL.md").read_text()
+        brief = (SKILL_DIR / "references" / "brief.md").read_text()
+        self.assertIn("measure_ready.py overlap", skill)
+        self.assertIn("File watch", skill)
+        self.assertIn("before editing it", brief)
+
+
 class GateTests(unittest.TestCase):
     def gate(self, *args):
         return subprocess.run([PY, "-I", str(GATE), *args], capture_output=True, text=True, timeout=60)
