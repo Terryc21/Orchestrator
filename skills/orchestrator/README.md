@@ -35,6 +35,21 @@ required, and what happens when it is missing. The config names the ledgers, the
 build-slot limits, the notes folder, the review skill (if any) and the rules every side session must
 follow.
 
+## When sessions hand off
+
+Each session takes a **baseline**: its first context reading after it has read what it was handed
+(a brief, or a run-state file) and before its first change. It hands off past the first of two
+limits:
+
+| Session | At a round or item boundary past | Mid-row past (absolute) |
+|---|---|---|
+| Side session | baseline + `successor_after_takeover_tokens` (250,000) | `successor_hard_ceiling_tokens` (650,000) |
+| Coordinator | baseline + `coordinator_successor_after_takeover_tokens` (500,000) | `coordinator_successor_hard_ceiling_tokens` (850,000) |
+
+The coordinator loads the files in `references/` only when a step first needs them, so its baseline
+stays small. A config that still has the older `successor_at_context_tokens` keeps working: its value
+is read as `successor_after_takeover_tokens`, and step 0 says so. SKILL.md step 8 has the full rule.
+
 ## Two modes
 
 - **Present** (the default): you are here. Decisions are asked as they come up.

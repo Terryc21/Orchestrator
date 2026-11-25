@@ -47,11 +47,14 @@ device or production proof), say so and stop at a still point for re-tiering: <a
 your READY note | present: send the coordinator one line and wait>." | routed: "Prepare only the
 round you were started for; the coordinator asks the user before any round past the cap.">
 
-Context: measure your own with get_usage at each still point. Past <successor_at_context_tokens>
-tokens, finish the current step and write your READY note rather than starting a new phase. Past
-<successor_hard_ceiling_tokens> tokens mid-row, finish the current step, write the note with
-"handoff: context" on its Context line and where you stopped in Notes for the coordinator, and
-stop: a successor carries on from your note.
+Context: once you have read what this brief tells you to read first, and before your first change
+(an edit, a build, a ledger write, a message), take your baseline: one get_usage reading of your own
+context. Record it in your READY note. Measure again at each still point. Your hand-off point is
+baseline + <successor_after_takeover_tokens> tokens, or <successor_hard_ceiling_tokens> tokens total
+if that comes first. Past the hand-off point, finish the current step and write your READY note
+rather than starting a new phase. Past <successor_hard_ceiling_tokens> tokens mid-row, finish the
+current step, write the note with "handoff: context" on its Context line and where you stopped in
+Notes for the coordinator, and stop: a successor carries on from your note.
 
 Base: <commit> (the remote's main branch, measured <MM/DD/YYYY HH:MM>). <Stacked on: <patches, each
 with its SHA-256, in landing order> | Not stacked.>

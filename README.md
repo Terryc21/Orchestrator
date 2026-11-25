@@ -46,7 +46,8 @@ over.
   **Improbable**, or ❔ **uncertain**), whose rating it is, and what it rests on. Only Rare or
   Improbable rows are ever proposed for deferral, and never a row that can lose your data.
 - **Sessions hand off before they fill up.** Side sessions and the coordinator itself hand off to a
-  fresh session at a set context size, through carry-on. A coordinator's successor resumes from a
+  fresh session through carry-on, once they have done a set amount of work since taking over (what
+  they read to take over does not count) or reach a fixed ceiling, whichever comes first. A coordinator's successor resumes from a
   run-state file, without you retyping the command.
 - **Two modes.** Present: you are here, and decisions are asked as they come up. Away ("overnight",
   "while I'm away"): nothing is asked, only rows you approved before leaving run, and every decision
@@ -128,6 +129,44 @@ python3 -I "$HOME/.claude/skills/orchestrator/hooks/suggest_orchestrator.py"
 Use `$HOME`, not `~`: inside double quotes the shell does not expand `~`.
 
 **Then type `/orchestrator`** in the session you want as the coordinator.
+
+---
+
+## When sessions hand off
+
+Every reply re-reads the whole conversation, so a long session costs more per reply. Side sessions
+and the coordinator hand off to a fresh session through carry-on at a set size, counted so that
+taking over does not use up the budget.
+
+**The baseline.** A new session first reads what it was handed: a side session its brief, a
+coordinator the run-state file its predecessor left. Its baseline is its first context reading
+(`get_usage`) after those reads and before its first change, such as an edit, a build or a message. A
+side session records it in its READY note, and the coordinator in its run-state file. A session that
+never took one counts from 0 and says so. It never estimates one.
+
+**Two limits, whichever comes first.**
+
+| Session | Hands off at the next round or item boundary past | Hands off mid-row past (absolute) |
+|---|---|---|
+| Side session | baseline + `successor_after_takeover_tokens` (default 250,000) | `successor_hard_ceiling_tokens` (default 650,000) |
+| Coordinator | baseline + `coordinator_successor_after_takeover_tokens` (default 500,000) | `coordinator_successor_hard_ceiling_tokens` (default 850,000) |
+
+The first limit is measured from the baseline, so only the session's own work counts. The second is
+a fixed total, so a heavy takeover still stops at the same size. Past the first, a side session
+finishes its step and writes its READY note, and the coordinator sends the next round to a
+successor. Past the second, it stops mid-row with "handoff: context" in its note. The coordinator's
+ceiling leaves room to write its handoff before the app compacts the conversation at 97% of a
+1,000,000-token window. The coordinator keys never fall back to the side-session keys.
+
+**A lighter takeover.** A coordinator, fresh or resuming, reads its reference files (the brief
+template, the READY note format, the config field list, the morning file, the likelihood scale) only
+when a step first needs them, not up front. Everything read before the first change counts toward
+the baseline.
+
+**Older configs keep working.** Before 11/25/2026 there was one trigger, `successor_at_context_tokens`,
+counted from zero. A config that still has it has its value read as `successor_after_takeover_tokens`
+(now counted from the baseline), and step 0 says so; rename the key. If both are set, the new key
+wins. `successor_at_context_pct` was retired earlier and is ignored.
 
 ---
 

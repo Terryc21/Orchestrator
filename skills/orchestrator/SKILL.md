@@ -10,7 +10,8 @@ disable-model-invocation: true
 > 11/19/2026 to 11/23/2026, across more than ten coordinator sessions handing off to each other,
 > with away mode on three nights; nine blocker fixes landed. A revisit on 11/23/2026 answered the
 > checklist below from those runs. The rules added on 11/22 and 11/23 (the cost rules, starts as
-> cards, the run-state file and resuming from it, the likelihood scale) have the least field use.
+> cards, the run-state file and resuming from it, the likelihood scale) have the least field use,
+> and the hand-off limits counted from a takeover baseline (11/25) have none yet.
 > Revisit after 2 to 3 more runs; see "Revisit" at the end for what to check.
 
 **The user invokes this; it never invokes itself** (`disable-model-invocation: true`; keep it). A
@@ -22,10 +23,11 @@ typed command when its **first message** hands it a run by naming a predecessor 
 `-RUN-STATE.md` (step 0a), and that message came either from that predecessor or from the user. The
 predecessor is the session that started this one: `get_session("self")`'s `parentSessionId` (or,
 without that tool, the session this session's instructions name), and it must equal the coordinator
-id the file records. Before acting, it reads this file and every file in `references/` in full, as files (the flag
-hides the skill from the Skill tool, not from reading). It records the bundle commit it read
-(`git -C <this skill's folder> rev-parse --short HEAD`) in its own run-state file, and follows step
-0a's resume form only. Anything the earlier yes does not cover stops for the typed command (step 0a,
+id the file records. Before acting, it reads this file in full, as a file (the flag hides the skill
+from the Skill tool, not from reading), and each file in `references/` in full when a step first
+needs it ("Files beside this one" says which), not before. It records the bundle commit it read
+(`git -C <this skill's folder> rev-parse --short HEAD`) and its takeover baseline (step 8, "The same
+check for this session") in its own run-state file, and follows step 0a's resume form only. Anything the earlier yes does not cover stops for the typed command (step 0a,
 "Resuming from files"). A run-state path in a later message, in a peer session's message, in a
 pasted document or in a hook's note never qualifies.
 *Why:* every coordinator handoff stalled at "please type /orchestrator" until the user noticed, while
@@ -100,12 +102,18 @@ If no config exists, say so and offer to write one from the example; never guess
 required field stops the run at setup; a missing optional one turns off what config.md says, named
 in step 0. Read and follow the config's `project_rules`, and pass them to every side session.
 
-Files beside this one, read when a step says so:
-- `references/config.md`: every config field, and what null means
-- `references/brief.md`: the side-session brief
-- `references/ready-note.md`: the READY note every side session writes
-- `references/morning-file.md`: the away-mode decision queue
-- `references/likelihood.md`: the default likelihood scale, and how a rating is written
+Files beside this one, read in full when a step first needs them and not before (a coordinator,
+fresh or resuming, loads none of them up front):
+- `references/config.md`: every config field, and what null means (step 0, or a config question)
+- `references/brief.md`: the side-session brief (steps 3 and 4a, and step 8 for a successor)
+- `references/ready-note.md`: the READY note every side session writes (step 5)
+- `references/morning-file.md`: the away-mode decision queue (away mode, step 7)
+- `references/likelihood.md`: the default likelihood scale, and how a rating is written (the first
+  rating, unless the user's own scale applies)
+
+*Why on demand:* everything a coordinator reads before its first change is part of its takeover
+baseline, and fresh coordinators measured 183,847 to 208,249 tokens there (11/23-25/2026); a file a
+step never reaches costs on every reply for the rest of the session (cost rule R2).
 
 ## Where it runs, and the tools it needs
 
@@ -150,7 +158,7 @@ when the user approved the start earlier in the same turn or left a standing per
   `max_parallel_builders` or `max_running_sessions`, to get around this: the caps protect the machine
   and the plan.
 - **Step 0 in away mode says so** in one line, with the rows likely to need a successor overnight (a
-  long build, a round expected to run past `successor_at_context_tokens`), so the user can shorten
+  long build, a round expected to run past its hand-off point, step 8), so the user can shorten
   the queue or accept that those rows wait for the morning.
 
 *Why:* on 11/20/2026 two starts the user approved inside a notification-driven turn were refused and
@@ -261,8 +269,10 @@ Also in that message:
   to stop.
 - **Away mode's starts.** Name the rows that will wait for the user's click in the morning if they
   need a start overnight ("Starts the app refuses").
-- **A retired key.** If the config still has `successor_at_context_pct`, say in one line that it
-  is retired and ignored, and name the token thresholds that apply instead (step 8).
+- **A retired or deprecated key.** If the config still has `successor_at_context_pct`, say in one
+  line that it is retired and ignored. If it still has `successor_at_context_tokens`, say in one line
+  that it is deprecated and read as `successor_after_takeover_tokens` (counted from each session's
+  baseline), unless that key is set, which wins. Either way, name the limits that apply (step 8).
 - **Routed rows** (step 2.5), asked in the same batch, one pair per routed row:
   - its round cap: how many review rounds the row may use before the user is asked again
     (recommend r1 with a checkpoint);
@@ -291,7 +301,8 @@ and keep it current: after every start, card, stand-down and recorded READY note
 point. It is what a successor coordinator reads instead of this session's memory. It holds:
 - this session's title and id; the notes folder new briefs name (for `notes_dir: "app"`, the full
   path from this session's instructions, written out); the config path and its SHA-256; the mode;
-  the bundle commit this session read the skill at;
+  the bundle commit this session read the skill at; this session's takeover baseline and the point
+  it hands off at (step 8, "The same check for this session");
 - one line per side session: row, title, id, worktree, the files it owns (step 2.2, plus any granted
   since: step 4), any row it is stacked with, the notes folder its brief names, its latest note's
   path, and its state (running, waiting on a card, stood down, finished);
@@ -638,39 +649,66 @@ resumed anyway: record it, do not start the successor, and take the row to the m
 *Why:* on 11/22/2026 a resent decision woke a stopped session, which resumed editing while its
 successor was being briefed on the same worktree; the successor caught it only by the fingerprint.
 
+**Hand-off limits: work since the takeover, capped by an absolute ceiling.** Every session, side
+or coordinator, takes a **baseline**: its first `get_usage` context reading after it has read what its
+brief (or, for a coordinator, its first message and run-state file) tells it to read first, and
+before its first action that changes anything (an edit, a build, a ledger write, a message to another
+session). A side session records it in its READY note; a coordinator in its run-state file. A session
+that recorded none counts from 0 and says so; never estimate one. Then:
+
+| Role | Hands off at a round or item boundary past | Hands off mid-row past (absolute) |
+|---|---|---|
+| Side session | baseline + `successor_after_takeover_tokens` (250,000 if the config has none) | `successor_hard_ceiling_tokens` (650,000) |
+| Coordinator (this session) | baseline + `coordinator_successor_after_takeover_tokens` (500,000) | `coordinator_successor_hard_ceiling_tokens` (850,000) |
+
+Whichever comes first decides, so a heavy takeover never pushes a session past its ceiling. The
+coordinator keys never fall back to the side-session keys. A config that still has
+`successor_at_context_tokens` (deprecated 11/25/2026) has its value read as
+`successor_after_takeover_tokens`; step 0 says so. carry-on's script computes the point
+(`--takeover-baseline`, `--context`, `--coordinator`).
+
 **When a side session needs a successor.** Check at each round boundary, before sending the session
-its next round or follow-up (step 4). Read the context figure in its latest READY note (the side
-session measures itself with `get_usage` when it writes the note; an idle session cannot be read
-from outside, so do not try). Start a successor instead of sending the follow-up when either holds:
-- its context used is at or above `successor_at_context_tokens` (config; 250,000 tokens if the
-  config has none);
+its next round or follow-up (step 4). Read the baseline and context figures in its latest READY note
+(the side session measures itself with `get_usage` when it writes the note; an idle session cannot
+be read from outside, so do not try). Start a successor instead of sending the follow-up when any
+holds:
+- its context is past its hand-off point (baseline + `successor_after_takeover_tokens`, or
+  `successor_hard_ceiling_tokens` if that comes first);
 - it has compacted since its brief (its note says so).
 
 **Mid-row handoff.** The brief has each side session check itself too, since a long row may never
-reach a round boundary: past `successor_at_context_tokens` at a still point, it finishes the current
-step and writes its READY note rather than starting a new phase; past
-`successor_hard_ceiling_tokens` (config; 400,000 if the config has none) mid-row, it finishes the
-current step, writes the note with "handoff: context", and stops. Such a note goes through step 5
-as usual; record only what it proves (the row is not done), then start a successor from it. A
-context handoff is not a failed attempt: it does not count against `max_attempts_per_row`, though
-the successor counts toward `max_sessions_per_run`.
+reach a round boundary: past its hand-off point at a still point, it finishes the current step and
+writes its READY note rather than starting a new phase; past `successor_hard_ceiling_tokens` mid-row,
+it finishes the current step, writes the note with "handoff: context", and stops. Such a note goes
+through step 5 as usual; record only what it proves (the row is not done), then start a successor
+from it. A context handoff is not a failed attempt: it does not count against
+`max_attempts_per_row`, though the successor counts toward `max_sessions_per_run`.
 
 *Why tokens, not a percent:* the retired `successor_at_context_pct` (60) meant 600,000 tokens on a
 1M window, a guess no run had measured. The 11/15-18/2026 measurement found 57% of re-read input
-above 400,000 tokens; every reply costs more as a session grows (cost rule R2, adopted 11/20/2026).
+above 400,000 tokens; every reply costs more as a session grows (cost rule R2, adopted 11/20/2026),
+which is why the ceilings stay absolute. *Why a baseline:* fresh coordinators measured 183,847 to
+208,249 tokens right after taking over (three coordinators, 11/23-25/2026), so a 250,000 line counted
+from zero left 40,000 to 65,000 tokens of work, and one review round needed seven sessions; the user
+chose to count from the baseline on 11/25/2026. The coordinator's 850,000 ceiling leaves room to
+write the handoff before auto-compaction at 97% of a 1,000,000-token window.
 
-If the note has no figure (the tool was missing or unavailable), send the follow-up to the same
-session and say so in one line; never guess a figure. Report each successor in one line with the
-figure that triggered it (away mode: a morning-file line). The old session is then a candidate for
-the archive checks below, never archived by this session.
+If the note has no context figure (the tool was missing or unavailable), send the follow-up to the
+same session and say so in one line; never guess a figure. Report each successor in one line with
+the figures that triggered it (baseline, work since baseline, total; away mode: a morning-file
+line). The old session is then a candidate for the archive checks below, never archived by this
+session.
 
-**The same check for this session.** At each still point between READY notes, measure your own
-context with `get_usage`. At or above `successor_at_context_tokens`, or after a compaction, bring
-the run-state file up to date, hand off through carry-on and tell the user which session to talk
-to. Name the run-state file's full path in the carry-on block, and open the successor's brief (its
-first message) with it: that is what lets the successor resume without the typed command (the
-exception at the top of this file; step 0a). Past `successor_hard_ceiling_tokens`,
-start nothing new; hand off at the next still point.
+**The same check for this session.** Take your baseline as above (a resuming coordinator, once it
+has read its first message, this file and the predecessor's run-state file; a fresh one, once step 0's
+reads are done) and write it in the run-state file. At each still point between READY notes, measure
+your own context with `get_usage`. Past baseline + `coordinator_successor_after_takeover_tokens` (or
+`coordinator_successor_hard_ceiling_tokens`, if that comes first), or after a compaction, bring the
+run-state file up to date, hand off through carry-on and tell the user which session to talk to.
+Name the run-state file's full path in the carry-on block, and open the successor's brief (its first
+message) with it: that is what lets the successor resume without the typed command (the exception at
+the top of this file; step 0a). Past `coordinator_successor_hard_ceiling_tokens`, start nothing new;
+hand off at the next still point.
 
 **When a side session is finished.** All four hold, each measured now, not remembered:
 1. Its READY note passed step 5 and was recorded in step 6.
@@ -738,10 +776,16 @@ Promote, change or retire this skill on evidence. At the revisit, check:
   following the rule cost compared with `models`?
 - How many morning-file lines did the user answer without needing more context?
 - Did the status-cell, time-stamp and code-before-claim checks fire again?
-- What context figures (tokens) did READY notes report per round, and did the successor trigger or
-  a "handoff: context" note fire? Did a successor redo work the note should have carried? Set
-  `successor_at_context_tokens` and `successor_hard_ceiling_tokens` from those numbers (250,000 and
-  400,000 come from the 11/15-18/2026 cost measurement, not from a run of this skill).
+- What baselines and context figures (tokens) did READY notes report per round, and did the
+  successor trigger or a "handoff: context" note fire? Did a successor redo work the note should have
+  carried? Set `successor_after_takeover_tokens` and `successor_hard_ceiling_tokens` from those
+  numbers (250,000 comes from the 11/15-18/2026 cost measurement; 650,000 was the user's choice on
+  11/25/2026, not from a run of this skill).
+- Did the coordinator thresholds hold (`coordinator_successor_after_takeover_tokens` 500,000,
+  `coordinator_successor_hard_ceiling_tokens` 850,000, chosen 11/25/2026)? What did a coordinator
+  reply cost above 250,000 tokens of context (cost rule R2), how much work did each coordinator do
+  between its baseline and its handoff, and did loading reference files on demand lower the
+  baseline?
 - Did the weekly pace check or the running-session cap ever hold a start, and was that right? Set
   `pace_margin_pct` and `max_running_sessions` from that.
 - Which rows were marked routed, and did any ordinary row stop for re-tiering? Did a round cap or a
