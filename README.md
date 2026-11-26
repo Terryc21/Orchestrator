@@ -33,6 +33,9 @@ over.
 
 - **One writer per file set.** Before starting anything, it lists the files each row will touch.
   Rows that overlap run one after another, never side by side.
+- **Small rows can share a session.** Every new session spends a large part of its context just
+  starting up. A few small rows with no shared files can be worked one after another by one side
+  session, each in its own worktree with its own report, if you approve the batch.
 - **Builds take turns.** Every build or test run goes through a shared slot, behind a machine gate
   that checks memory pressure, CPU and disk first. A build that hits critical memory pressure stops
   itself.

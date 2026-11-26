@@ -70,6 +70,19 @@ at each check.
 
 Read first: <the row's ledger entry, its design file with SHA-256 to check, prior READY notes>.
 
+<Only for a batch the user approved (SKILL.md step 2.6): "You have <n> rows, in this order:
+<for each: row id, one sentence on what done looks like, the files you own for it, what to read
+first>. Work them one at a time. The first row uses this session's worktree. Before each later
+row, make its own worktree from the same base: git -C "<git root>" worktree add "<worktrees
+folder>/<short name>-<row>" -b "<short name>-<row>" <base>, do the worktree setup in it, and edit
+only that row's files there. Finish each row completely (its READY note
+<short name>-READY-<row>.md with its own worktree fingerprint, its path sent to the coordinator)
+before starting the next. Take your baseline once, before the first row's first change. At each row
+boundary measure your context: past your hand-off point, start no new row; send the coordinator one
+line naming the rows not started, and stop. Never remove a worktree you made: the user decides
+that when this session is archived.">
+<Otherwise leave this paragraph out.>
+
 Worktree setup: <config worktree_setup steps, e.g. link an untracked secrets file>.
 
 Builds take turns. Run every build or test command through the build slot, never directly:

@@ -44,6 +44,7 @@
     "max_corrected_notes": 2,
     "max_sessions_per_run": 8,
     "max_running_sessions": 3,
+    "max_rows_per_batch": 3,
     "max_run_hours": 10,
     "pace_margin_pct": 10,
     "stop_starting_at_plan_pct": 90,

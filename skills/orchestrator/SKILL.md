@@ -279,7 +279,9 @@ Also in that message:
   line that it is retired and ignored. If it still has `successor_at_context_tokens`, say in one line
   that it is deprecated and read as `successor_after_takeover_tokens` (counted from each session's
   baseline), unless that key is set, which wins. Either way, name the limits that apply (step 8).
-- **Routed rows** (step 2.5), asked in the same batch, one pair per routed row:
+- **Batches** (step 2.6): each proposed batch, its rows in order, and the tokens it saves (one
+  takeover instead of one per row). The user approves each batch or splits it.
+- **Routed rows** (step 2.5), asked in the same message, one pair per routed row:
   - its round cap: how many review rounds the row may use before the user is asked again
     (recommend r1 with a checkpoint);
   - its release scope: read the row's target release from the ledger now, and ask "Does
@@ -395,15 +397,26 @@ For each candidate row:
    Unsure means routed. With no `review.skill`, every row is ordinary: there is no reviewer to
    route to. Step 0 shows the tier beside the model; the brief carries it, and only a routed row's
    brief prepares a review round.
+6. **Batch small ordinary rows (optional).** Rows may share one side session, worked one after
+   another, when every row in the batch is ordinary (never routed), small (a few files and no open
+   product or wording choice), on the same model, and shares no file with any other row in or out of
+   the batch (except `single_writer_files` merged mechanically). At most
+   `limits.max_rows_per_batch` rows (default 3; 1 turns batching off). Each row still gets its own
+   worktree, its own READY note and its own step 5, 6 and landing: the session makes a worktree for
+   every row after the first. Propose a batch in step 0; the user approves it as a batch, and any
+   row can be taken out to run alone.
+   *Why:* on 11/25/2026 three small ordinary rows each spent 183,000 to 209,000 tokens taking over
+   and 37,000 to 65,000 doing the work; one session for all three would have taken over once.
 
 ### 3. Start one fresh side session per row
 
 `start_session`, context fresh, its own worktree, the model from step 2, a title from the config's
-`session_title_pattern`, and the brief from `references/brief.md` filled in. Report each start in one
-line. Start nothing past the run limits, the running-session cap or the weekly pace check in step 4a.
+`session_title_pattern`, and the brief from `references/brief.md` filled in. An approved batch (step
+2.6) is one side session with the brief's batch block. Report each start in one line. Start nothing past the run limits, the running-session cap or the weekly pace check in step 4a.
 
 **Cap on running side sessions.** At most `limits.max_running_sessions` (default 3) side sessions
-work at once, of every kind: build, design and read-only rows and successors. A session counts from
+work at once, of every kind: build, design and read-only rows and successors. A batch counts as one
+session, and as one builder below, while any of its rows is being worked. A session counts from
 its start, or from a follow-up sent to it, until its READY note for that round is recorded or its
 row leaves the run. Queue the rest in the approved order; a queued row that will start from a card
 gets its card only when there is room ("Starts the app refuses").
@@ -514,7 +527,8 @@ notes folder:
      row has attempts left (`max_attempts_per_row`, default 2, counting the
      first). The successor works in its own worktree and reads the stalled session's worktree and
      notes read-only, taking what is there before redoing anything. No attempts left: the row goes
-     to the mode's decision place.
+     to the mode's decision place. For a batch, rows with a recorded READY note are done; the
+     successor takes only the rest, and the attempt counts against the row that was in progress.
 3. Every stall, nudge and successor gets one morning-file line in away mode (present: one line in
    chat), with the evidence.
 
@@ -719,7 +733,8 @@ message) with it: that is what lets the successor resume without the typed comma
 the top of this file; step 0a). Past `coordinator_successor_hard_ceiling_tokens`, start nothing new;
 hand off at the next still point.
 
-**When a side session is finished.** All four hold, each measured now, not remembered:
+**When a side session is finished.** All four hold, each measured now, not remembered (for a batch,
+for every one of its rows and worktrees):
 1. Its READY note passed step 5 and was recorded in step 6.
 2. Its row needs nothing more from it: no reviewer round, landing, follow-up or open question that
    would go to it. Step 4 sends follow-ups to the session that has the context, so a row still under
@@ -732,7 +747,9 @@ hand off at the next still point.
 archived": uncommitted work, still in use, open questions, linked sessions). For "still in use",
 measure from its READY note's file stamp instead of a handoff block's time.
 - **Safe:** recommend archiving it, by title, with the checks that passed and what it made or
-  found that the user might want first (links, commands, paths). Present mode: one button per
+  found that the user might want first (links, commands, paths). For a batch, name each worktree
+  it made beyond its own: archiving removes only the session's own worktree, so the
+  recommendation asks to remove the others too, each only if it is clean or its work is landed. Present mode: one button per
   session in the next batched question, plus "keep for now"; a general "yes" approves nothing.
   Away mode: the morning file's "Recommended to archive" list; nothing is archived overnight.
 - **Hold:** no recommendation. List it with each failing check and what would clear it (present

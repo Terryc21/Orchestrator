@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Small ordinary rows can share one side session (revisit finding 3, the user's decision
+  11/26/2026). Step 2.6: rows that are ordinary, small, on one model and share no file with any other
+  row may be proposed as a batch at step 0, up to `limits.max_rows_per_batch` (3; 1 turns it off).
+  The session works them in turn, each in its own worktree with its own READY note, re-measurement
+  and landing, and takes over once instead of once per row. A batch counts as one running session
+  and one builder; a stalled batch's successor takes only the rows not yet recorded; the archive
+  recommendation names the extra worktrees. The brief has a batch paragraph.
+
 - Fixes from the 11/26/2026 revisit (`skills/orchestrator/revisits/2026-11-26.md`), findings 1, 2,
   4, 5 and 6:
   - `measure_ready.py check` fails a hash row whose path is shortened (`…/name.md`) instead of
