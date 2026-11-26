@@ -152,8 +152,11 @@ never took one counts from 0 and says so. It never estimates one.
 
 | Session | Hands off at the next round or item boundary past | Hands off mid-row past (absolute) |
 |---|---|---|
-| Side session | baseline + `successor_after_takeover_tokens` (default 250,000) | `successor_hard_ceiling_tokens` (default 650,000) |
-| Coordinator | baseline + `coordinator_successor_after_takeover_tokens` (default 500,000) | `coordinator_successor_hard_ceiling_tokens` (default 850,000) |
+| Side session | baseline + `successor_after_takeover_tokens` | `successor_hard_ceiling_tokens` |
+| Coordinator | baseline + `coordinator_successor_after_takeover_tokens` | `coordinator_successor_hard_ceiling_tokens` |
+
+The defaults for all four are in
+[references/config.md](skills/orchestrator/references/config.md), the one place they are written.
 
 The first limit is measured from the baseline, so only the session's own work counts. The second is
 a fixed total, so a heavy takeover still stops at the same size. Past the first, a side session

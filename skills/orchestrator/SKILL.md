@@ -663,9 +663,11 @@ that recorded none counts from 0 and says so; never estimate one. Then:
 
 | Role | Hands off at a round or item boundary past | Hands off mid-row past (absolute) |
 |---|---|---|
-| Side session | baseline + `successor_after_takeover_tokens` (250,000 if the config has none) | `successor_hard_ceiling_tokens` (650,000) |
-| Coordinator (this session) | baseline + `coordinator_successor_after_takeover_tokens` (500,000) | `coordinator_successor_hard_ceiling_tokens` (850,000) |
+| Side session | baseline + `successor_after_takeover_tokens` | `successor_hard_ceiling_tokens` |
+| Coordinator (this session) | baseline + `coordinator_successor_after_takeover_tokens` | `coordinator_successor_hard_ceiling_tokens` |
 
+A key the config leaves out takes its default from `references/config.md`, the one place the
+figures are written; step 0 names the figures that apply, and the run-state file records them.
 Whichever comes first decides, so a heavy takeover never pushes a session past its ceiling. The
 coordinator keys never fall back to the side-session keys. A config that still has
 `successor_at_context_tokens` (deprecated 11/25/2026) has its value read as
@@ -691,7 +693,7 @@ from it. A context handoff is not a failed attempt: it does not count against
 
 *Why tokens and absolute ceilings:* every reply re-reads the whole session, so each reply costs more
 as it grows. *Why a baseline:* a fresh session's takeover alone can use most of a fixed budget. The
-coordinator's 850,000 ceiling leaves room to write the hand-off before auto-compaction at 97% of a
+coordinator's default ceiling leaves room to write the hand-off before auto-compaction at 97% of a
 1,000,000-token window. Evidence: `references/history.md`.
 
 If the note has no context figure (the tool was missing or unavailable), send the follow-up to the

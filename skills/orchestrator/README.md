@@ -43,8 +43,11 @@ limits:
 
 | Session | At a round or item boundary past | Mid-row past (absolute) |
 |---|---|---|
-| Side session | baseline + `successor_after_takeover_tokens` (250,000) | `successor_hard_ceiling_tokens` (650,000) |
-| Coordinator | baseline + `coordinator_successor_after_takeover_tokens` (500,000) | `coordinator_successor_hard_ceiling_tokens` (850,000) |
+| Side session | baseline + `successor_after_takeover_tokens` | `successor_hard_ceiling_tokens` |
+| Coordinator | baseline + `coordinator_successor_after_takeover_tokens` | `coordinator_successor_hard_ceiling_tokens` |
+
+The defaults for all four are in [references/config.md](references/config.md), the one place they
+are written.
 
 The coordinator loads the files in `references/` only when a step first needs them, so its baseline
 stays small. A config that still has the older `successor_at_context_tokens` keeps working: its value

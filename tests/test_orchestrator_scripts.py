@@ -689,5 +689,33 @@ class HookTests(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
 
+class HandOffFiguresTests(unittest.TestCase):
+    """The hand-off defaults are written in references/config.md only (skill-reviewer finding 5,
+    11/26/2026); SKILL.md and the READMEs name the keys and point there."""
+    KEYS = ("successor_after_takeover_tokens", "successor_hard_ceiling_tokens",
+            "coordinator_successor_after_takeover_tokens", "coordinator_successor_hard_ceiling_tokens")
+
+    def defaults(self):
+        text = (SKILL_DIR / "references" / "config.md").read_text()
+        out = {}
+        for key in self.KEYS:
+            row = next(line for line in text.splitlines() if line.startswith(f"| `{key}` |"))
+            out[key] = int(row.split("|")[4].strip())
+        return out
+
+    def test_the_example_config_matches_the_defaults(self):
+        example = json.loads((SKILL_DIR / "config.example.json").read_text())
+        self.assertEqual({k: example[k] for k in self.KEYS}, self.defaults())
+
+    def test_no_other_maintained_file_writes_the_figures(self):
+        figures = set()
+        for n in self.defaults().values():
+            figures |= {f"{n:,}", str(n)}
+        for path in (SKILL_DIR / "SKILL.md", SKILL_DIR / "README.md", SKILL_DIR.parent.parent / "README.md"):
+            text = path.read_text()
+            found = sorted(f for f in figures if f in text)
+            self.assertEqual(found, [], f"{path.name} writes {found}; point to references/config.md")
+
+
 if __name__ == "__main__":
     unittest.main()

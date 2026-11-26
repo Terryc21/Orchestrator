@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The hand-off defaults are written in one place, `references/config.md` (skill-reviewer finding
+  5). SKILL.md and both READMEs name the four keys and point there; step 8 says a missing key takes
+  its default from config.md, step 0 names the figures that apply, and the run-state file records
+  them. Two tests: the example config's values equal config.md's defaults, and SKILL.md and the
+  READMEs carry none of the figures. The CHANGELOG, history.md, revisit.md and the dated revisit
+  answers keep theirs, as records of their dates.
+
 - Fixes from a skill-reviewer pass (11/26/2026), six small findings:
   - The batch brief no longer names an undefined `<worktrees folder>`: each extra worktree goes
     beside the session's own (`git worktree add "../<short name>-<row>"` from its top folder).
