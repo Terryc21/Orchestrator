@@ -64,7 +64,9 @@ BACKTICK_PATH = re.compile(r"`(/[^`]+)`")
 BACKTICK_HASH = re.compile(rf"`({HEX64})`")
 SUM_LINE = re.compile(rf"^\s*({HEX64})\s+\*?(/.+?)\s*$")
 LIST_LINE = re.compile(rf"^\s*({HEX64})\s+\*?(\S.*?)\s*$")
-WT_FP = re.compile(rf"Worktree fingerprint:\**\s*`?({HEX64})")
+# A note may carry the bare hash or worktree-hash's whole output line ("worktree-hash <sha> files=N
+# head=..."); both are read. Before 11/26/2026 the whole line was skipped as "no fingerprint line".
+WT_FP = re.compile(rf"Worktree fingerprint:\**\s*`?(?:worktree-hash\s+)?({HEX64})")
 FINGERPRINT = re.compile(r"\*\*Fingerprint[^`\n]*`([^`]+)`")
 
 results = []

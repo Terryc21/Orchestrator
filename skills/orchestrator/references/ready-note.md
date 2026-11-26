@@ -24,7 +24,10 @@ else not done that the reader might assume was.>
 | Evidence per-file hash list | `<absolute path>` | `<full hash of the list file>` |
 | Worktree (uncommitted) | `<absolute path>`, branch <name> | see the fingerprint below |
 
-**Worktree fingerprint:** `<the hash printed by: measure_ready.py worktree-hash <worktree>>`
+**Worktree fingerprint:** `<the 64-character hash from: measure_ready.py worktree-hash <worktree>>`
+
+The command prints `worktree-hash <hash> files=<n> head=<commit>`; write the hash alone. The
+whole line is also accepted.
 
 Write every path and hash in backticks, one path and one full hash per line, so the coordinator's
 `measure_ready.py check` can read them. Compute the worktree fingerprint as your last act, after

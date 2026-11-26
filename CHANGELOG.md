@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- orchestrator: `measure_ready.py check` now reads a READY note whose `Worktree fingerprint:` line
+  holds `worktree-hash`'s whole output (`worktree-hash <sha> files=<n> head=<commit>`), not only the
+  bare hash. Before, that line was reported as SKIP ("no fingerprint line"), so the worktree check
+  silently did not run; on 11/25/2026 two of three READY notes (7s, 7u) were skipped this way and the
+  coordinator measured them by hand. `references/ready-note.md` now asks for the hash alone and says
+  the whole line is also accepted. Two tests cover it, and both fail against the old pattern.
+
 - orchestrator: hand-off limits are counted from each session's **takeover baseline** (the user's
   decision, 11/25/2026): its first `get_usage` reading after it has read what its brief or run-state
   file says to read first, and before its first change. A side session records it in its READY note

@@ -313,6 +313,27 @@ class MeasureTests(unittest.TestCase):
             self.assertIn(f"**{level}**", text)
         self.assertIn("| n/a |", text)
 
+    def full_output_note(self):
+        out = subprocess.run([PY, "-I", str(MEASURE), "worktree-hash", str(self.wt)],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        self.assertTrue(out.startswith("worktree-hash "), out)
+        return self.note(f"# X READY\n| Worktree (uncommitted) | `{self.wt}`, branch x | see below |\n"
+                         f"**Worktree fingerprint:** `{out}`\n")
+
+    def test_the_whole_worktree_hash_line_is_read_not_skipped(self):
+        # Side sessions paste the command's whole output line (7s, 7u on 11/25/2026); it was a SKIP.
+        r = self.check(self.full_output_note())
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PASS worktree", r.stdout)
+        self.assertNotIn("SKIP worktree", r.stdout)
+
+    def test_the_whole_worktree_hash_line_still_catches_a_late_edit(self):
+        note = self.full_output_note()
+        (self.wt / "a.txt").write_text("late edit\n")
+        r = self.check(note)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL worktree", r.stdout)
+
     def test_edit_after_the_note_fails_hash_and_worktree(self):
         note = self.standard_note()
         (self.wt / "a.txt").write_text("late edit\n")
