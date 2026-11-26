@@ -171,6 +171,27 @@ wins. `successor_at_context_pct` was retired earlier and is ignored.
 
 ---
 
+## When a session is archived
+
+The coordinator never archives a session on its own judgment. It recommends, and you decide.
+
+1. **Finished.** A side session counts as finished only when its READY note passed re-measurement
+   and was recorded, its row needs nothing more from it (no review round, landing, follow-up or open
+   question), everything in its worktree is committed, landed or saved outside it with hashes that
+   rebuild the files, and nothing it started is still running.
+2. **Checked.** carry-on's archive checks then run on it: uncommitted work, still in use, open
+   questions, sessions of its own.
+3. **Safe or held.** If every check passes, the coordinator recommends archiving it by title, with
+   what it made that you might want first (links, commands, paths), and one button per session plus
+   "keep for now". If a check fails, it lists the session as held, with what would clear it. In away
+   mode both go in the morning file, and nothing is archived overnight.
+4. **Your word.** It archives a session only after you name it or click its button. A general "yes"
+   archives nothing.
+
+The full procedure is in [SKILL.md](skills/orchestrator/SKILL.md), step 8.
+
+---
+
 ## Works well with
 
 None of these is required. Each one the orchestrator finds through your config.
