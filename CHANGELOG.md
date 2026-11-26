@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- SKILL.md is shorter (833 to 746 lines, 11,039 to 9,538 words). The "Checks from earlier runs"
+  table and each rule's full evidence moved to `references/history.md`; the Revisit checklist moved
+  to `references/revisit.md`. Neither is read during a run. Each rule keeps a one-line reason in
+  SKILL.md. No procedure text was removed: every line of the old file is in SKILL.md or one of
+  the two new files, except the evidence clauses shortened into those one-line reasons.
+
 - Small ordinary rows can share one side session (revisit finding 3, the user's decision
   11/26/2026). Step 2.6: rows that are ordinary, small, on one model and share no file with any other
   row may be proposed as a batch at step 0, up to `limits.max_rows_per_batch` (3; 1 turns it off).

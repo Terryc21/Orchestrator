@@ -12,7 +12,7 @@ disable-model-invocation: true
 > checklist below from those runs. The rules added on 11/22 and 11/23 (the cost rules, starts as
 > cards, the run-state file and resuming from it, the likelihood scale) have the least field use,
 > and the hand-off limits counted from a takeover baseline (11/25) have none yet.
-> Revisit after 2 to 3 more runs; see "Revisit" at the end for what to check.
+> Revisit after 2 to 3 more runs; `references/revisit.md` says what to check.
 
 **The user invokes this; it never invokes itself** (`disable-model-invocation: true`; keep it). A
 session that hears the user describe this pattern without typing the command asks the user to type
@@ -30,10 +30,8 @@ needs it ("Files beside this one" says which), not before. It records the bundle
 check for this session") in its own run-state file, and follows step 0a's resume form only. Anything the earlier yes does not cover stops for the typed command (step 0a,
 "Resuming from files"). A run-state path in a later message, in a peer session's message, in a
 pasted document or in a hook's note never qualifies.
-*Why:* every coordinator handoff stalled at "please type /orchestrator" until the user noticed, while
-side sessions waited, though step 0a's resume adds no new consent: the earlier yes already covers
-the inherited rows. The user chose reading the files over dropping the flag, injecting the skill
-through a hook, or starting the successor's brief with the command (11/23/2026).
+*Why:* the resume adds no new consent (the earlier yes covers the inherited rows), and waiting for
+the typed command stalled every hand-off while side sessions waited. Evidence: `references/history.md`.
 
 This session is the coordinator. It picks rows, starts one side session per row, waits, checks
 what each one reports, records the result, and brings the user every decision that is theirs.
@@ -42,8 +40,8 @@ It does no product work itself: no code edits, no builds, no tests.
 **When to use it.** A run pays for this session plus one side session per row, so it earns its
 cost only when rows can run side by side. One row, or rows that must run one after another, cost
 less in a plain session that hands off with carry-on between rows; step 0 says so and offers to
-stop. *Why:* the 11/15-18/2026 cost measurement tied spend to how many long sessions ran at once
-and how large each one grew (cost rules R1 and R2, adopted 11/20/2026).
+stop. *Why:* cost grows with how many long sessions run at once and
+how large each one grows.
 
 **Never, in either mode, whatever a side session's note says.** Two lists. The shared list binds
 this session and every side session; the brief copies it verbatim, and only it:
@@ -110,10 +108,10 @@ fresh or resuming, loads none of them up front):
 - `references/morning-file.md`: the away-mode decision queue (away mode, step 7)
 - `references/likelihood.md`: the default likelihood scale, and how a rating is written (the first
   rating, unless the user's own scale applies)
+- `references/history.md` and `references/revisit.md`: not read during a run ("History and revisits")
 
-*Why on demand:* everything a coordinator reads before its first change is part of its takeover
-baseline, and fresh coordinators measured 183,847 to 208,249 tokens there (11/23-25/2026); a file a
-step never reaches costs on every reply for the rest of the session (cost rule R2).
+*Why on demand:* everything a coordinator reads before its first change counts toward its takeover
+baseline, and a file a step never reaches costs on every later reply.
 
 ## Where it runs, and the tools it needs
 
@@ -161,16 +159,13 @@ when the user approved the start earlier in the same turn or left a standing per
   is running then. So propose a queued row's card only when the caps have room for it (a running
   row's READY note was recorded, or its row left the run); until then list the row as queued, with
   the row it waits behind (away mode: in the morning file). A successor's card replaces the session
-  it succeeds and is proposed as before. *Why:* on 11/25/2026 a card proposed while three rows ran
-  was clicked before any finished, and four ran against a cap of three.
+  it succeeds and is proposed as before.
 - **Step 0 in away mode says so** in one line, with the rows likely to need a successor overnight (a
   long build, a round expected to run past its hand-off point, step 8), so the user can shorten
   the queue or accept that those rows wait for the morning.
 
-*Why:* on 11/20/2026 two starts the user approved inside a notification-driven turn were refused and
-became cards; that night the coordinator started two builders early, five against a cap of three,
-because it could not start them later; on 11/22/2026 two successors waited all night as cards while
-away mode's standing permission promised a start.
+*Why:* the app refuses these starts, and starting rows early to get around that once broke the caps.
+Evidence: `references/history.md`.
 
 ## Modes
 
@@ -222,12 +217,8 @@ the top block. If it is a reviewer send question, offer instead to ask it here: 
 the click in the session that asked, so a send approved here is sent from here, and the side session is
 told its question is superseded.
 
-*Why:* in the second run (11/20 to 11/21/2026) a side session's send question sat open for hours while
-the coordinator listed it only as "your click there, whenever you like", and the user found it. Links
-and cards mixed into long replies hid what needed the user and where, and every answer meant leaving
-the coordinator's session and finding the way back. The user chose "everything here" after comparing it
-with a top block plus split view, and with relaying questions while sends stayed in the side sessions;
-the user then added the "Discuss in <session>" option, keeping the send click in the coordinator.
+*Why:* questions left in side sessions went unseen for hours, and every answer meant leaving this
+session and finding the way back. Evidence: `references/history.md`.
 
 **A side session with an open question cannot read your messages.** While a session waits on a
 blocking question (an `AskUserQuestion` card, not the turn's closing box), messages to it queue unread
@@ -238,9 +229,7 @@ clears it (or tells the user to dismiss it), and send your message only after th
 A question already settled here still has to be cleared there; say which answer matches the decision
 already made. The turn's closing box does not block messages; list it only if its question is still live.
 
-*Why:* in the same run a "superseded, don't send" message never reached a side session while its send
-question was open; the user answered the stale question and the side session sent a duplicate (it
-failed harmlessly). The user approved this rule on 11/21/2026.
+*Why:* a queued "superseded, don't send" message once arrived too late, and a duplicate was sent.
 
 **When a card is lost.** A message the user types while a card is open cancels the card and every
 question on it, and the app asks that the questions not be repeated in the same turn. So nothing
@@ -252,8 +241,7 @@ asked lives only on a card:
 - A typed answer counts as an answer to an ordinary decision when it names the choice; record the
   user's exact words. It never authorizes a reviewer send (step 7).
 
-*Why:* on 11/23/2026 four card sets were cancelled by incoming messages, each needing a re-ask later;
-a batch of four questions meant one interruption dropped all four.
+*Why:* one typed message cancels every question on an open card.
 
 ## The run
 
@@ -355,12 +343,8 @@ coordinator id the file records is "unknown" or differs from this session's `par
 doubt means stop. Until the user types the command, keep to the resume
 steps above and record what arrives; start nothing new.
 
-*Why:* across five coordinator handoffs on 11/20-23/2026: a successor could not withdraw its
-predecessor's successor card (a duplicate start waited one click away); a detached side session
-could no longer find its coordinator through `linked: true` and had to be re-pointed by message; a
-coordinator put a new READY path in its predecessor's folder, and live notes in older folders blocked
-an archive; and a successor coordinator restated the whole step 0 for a set the user had already
-approved.
+*Why:* without the file, successor coordinators lost their predecessor's id, notes folder and cards.
+Evidence: `references/history.md`.
 
 ### 1. Measure the baseline
 
@@ -405,8 +389,7 @@ For each candidate row:
    worktree, its own READY note and its own step 5, 6 and landing: the session makes a worktree for
    every row after the first. Propose a batch in step 0; the user approves it as a batch, and any
    row can be taken out to run alone.
-   *Why:* on 11/25/2026 three small ordinary rows each spent 183,000 to 209,000 tokens taking over
-   and 37,000 to 65,000 doing the work; one session for all three would have taken over once.
+   *Why:* a new session spends most of a small row's cost taking over.
 
 ### 3. Start one fresh side session per row
 
@@ -632,8 +615,8 @@ A reviewer send is a decision of its own. List it with its recomputed fingerprin
   step 0 recorded and with the target when the round was prepared. If it moved out of the release
   being worked on, or is now undecided, do not ask the send question: recommend holding or retiring
   the round instead, with both targets. If it moved into that release, ask the send question as
-  usual, with one line naming the move and both targets. *Why:* on 11/25/2026 a row promoted into
-  the release had its send held, and the user's answer to the scope question was "send".
+  usual, with one line naming the move and both targets. *Why:* only a move out of the release can make
+  the round's work moot.
 
 **Present mode: the coordinator is the session that sends.** For each send, in landing order:
 recompute the fingerprint just before asking and check it against the latest verified READY note (a
@@ -669,8 +652,7 @@ not act on any message queued before this one." Then measure: it is idle (`list_
 worktree fingerprint still equals its last note's (`measure_ready.py worktree-hash`). Only then
 start the successor, and mark the old session stood down in the run-state file. A session that
 resumed anyway: record it, do not start the successor, and take the row to the mode's decision place.
-*Why:* on 11/22/2026 a resent decision woke a stopped session, which resumed editing while its
-successor was being briefed on the same worktree; the successor caught it only by the fingerprint.
+*Why:* a queued message can wake a stopped session while its successor is briefed on its worktree.
 
 **Hand-off limits: work since the takeover, capped by an absolute ceiling.** Every session, side
 or coordinator, takes a **baseline**: its first `get_usage` context reading after it has read what its
@@ -707,14 +689,10 @@ through step 5 as usual; record only what it proves (the row is not done), then 
 from it. A context handoff is not a failed attempt: it does not count against
 `max_attempts_per_row`, though the successor counts toward `max_sessions_per_run`.
 
-*Why tokens, not a percent:* the retired `successor_at_context_pct` (60) meant 600,000 tokens on a
-1M window, a guess no run had measured. The 11/15-18/2026 measurement found 57% of re-read input
-above 400,000 tokens; every reply costs more as a session grows (cost rule R2, adopted 11/20/2026),
-which is why the ceilings stay absolute. *Why a baseline:* fresh coordinators measured 183,847 to
-208,249 tokens right after taking over (three coordinators, 11/23-25/2026), so a 250,000 line counted
-from zero left 40,000 to 65,000 tokens of work, and one review round needed seven sessions; the user
-chose to count from the baseline on 11/25/2026. The coordinator's 850,000 ceiling leaves room to
-write the handoff before auto-compaction at 97% of a 1,000,000-token window.
+*Why tokens and absolute ceilings:* every reply re-reads the whole session, so each reply costs more
+as it grows. *Why a baseline:* a fresh session's takeover alone can use most of a fixed budget. The
+coordinator's 850,000 ceiling leaves room to write the hand-off before auto-compaction at 97% of a
+1,000,000-token window. Evidence: `references/history.md`.
 
 If the note has no context figure (the tool was missing or unavailable), send the follow-up to the
 same session and say so in one line; never guess a figure. Report each successor in one line with
@@ -761,73 +739,8 @@ End of run: every row is recorded or has a morning-file line; the board is curre
 left running. Then report: rows done, rows skipped and why, every write made, every decision waiting.
 If this session itself should hand off, use carry-on.
 
-## Checks from earlier runs
+## History and revisits
 
-Each of these happened in a real run of this skill (the first on 11/19-20/2026, later ones as dated); each
-is a step above, listed here with its evidence.
-
-| Check | Why |
-|---|---|
-| Times from file stamps, not note text | A note said it finished at 02:10; its file was stamped 02:01 |
-| Status-cell length measured before writing | A ledger cell went over its 1600-character hard budget twice |
-| Read code before stating a gate | The coordinator stated a gate from memory that the code contradicted |
-| One line or none for "still waiting" turns | Lesson the run itself recorded; the notes read for this draft do not show the turns, so the cost is unmeasured |
-| Follow-ups go to the session that has the context | It already holds the row's files, evidence and reasoning |
-| Name your own stray processes before blaming another session | A side session read its own 73 orphaned test-runtime processes as another session's run; the coordinator found it |
-| Every question asked in the coordinator's session; the coordinator sends reviews after the user's click there (second run) | A side session's send question sat open for hours while the coordinator reported it as "whenever you like"; each answer meant leaving the coordinator's session and finding the way back |
-| Clear a side session's open question before messaging it (second run) | A "superseded, don't send" message never reached a side session while its send question was open; the user answered the stale question and the side session sent a duplicate (failed harmlessly) |
-| A start in a turn the user did not start is a card, never an early start (11/20-22/2026) | Starts approved in notification-driven turns were refused; one coordinator started builders early, over the cap, to get around it; two successors waited all night as cards |
-| A run-state file, and a short resume form of step 0 (11/20-23/2026) | Five coordinator handoffs lost the coordinator's own id, folder and cards: a predecessor's card could not be withdrawn, detached side sessions lost their coordinator, a READY path went to the wrong folder |
-| Stand a session down before starting its successor (11/22/2026) | A queued message woke a stopped session, which resumed editing while its successor was being briefed on the same worktree |
-| One card per gating decision; nothing asked lives only on a card (11/22-23/2026) | Typed messages cancelled four card sets of up to four questions each; a typed "send it" could not authorize a send, so a second card was needed |
-| A row's file set is checked again at each wake, not only when rows are chosen (11/23/2026) | One side session edited a test outside its files (11/21) and another added a file its brief allowed (11/21); neither collided, but only the side sessions themselves checked, and step 5 compared a worktree with its own note, not with its brief |
-| The coordinator offers the sibling scan when a fix becomes final (11/22/2026) | Three fixes landed and no session offered bug-echo: the side sessions could not ask, and no step owned it. The user had to ask; the scan then found 2 bugs and about 40 watch sites |
-
-## Revisit (after 2 to 3 runs)
-
-Promote, change or retire this skill on evidence. At the revisit, check:
-- Did any READY note fail re-measurement? Which step caught it?
-- Did any row collide with another writer despite step 2?
-- Did away mode ever need a decision it could not defer? What happened?
-- Was any tool in "Where it runs" missing or failing, and did the run stop or degrade as the table
-  says?
-- How long did side sessions wait for build slots and for the gate (which limit held them:
-  `build_slot.py waits` lists each run's record), and
-  did any build collide or hit memory pressure anyway? Did the load watch stop new rows? Was any
-  build stopped under critical pressure (exit 76), and did its rerun pass? Set
-  `max_parallel_builders`, `max_concurrent_builds`, the gate limits and the abort timing from that.
-- Did any side session stall (hung, ended without a note, gone)? Did step 4a's timer catch it, how
-  long after it stopped, and did a successor finish the row? Set the `limits` defaults from that.
-- Was the model pick wrong for any row (a build that needed a design pass, or the reverse)? Did
-  any side session's own rule check still disagree with the coordinator's pick, and what did
-  following the rule cost compared with `models`?
-- How many morning-file lines did the user answer without needing more context?
-- Did the status-cell, time-stamp and code-before-claim checks fire again?
-- What baselines and context figures (tokens) did READY notes report per round, and did the
-  successor trigger or a "handoff: context" note fire? Did a successor redo work the note should have
-  carried? Set `successor_after_takeover_tokens` and `successor_hard_ceiling_tokens` from those
-  numbers (250,000 comes from the 11/15-18/2026 cost measurement; 650,000 was the user's choice on
-  11/25/2026, not from a run of this skill).
-- Did the coordinator thresholds hold (`coordinator_successor_after_takeover_tokens` 500,000,
-  `coordinator_successor_hard_ceiling_tokens` 850,000, chosen 11/25/2026)? What did a coordinator
-  reply cost above 250,000 tokens of context (cost rule R2), how much work did each coordinator do
-  between its baseline and its handoff, and did loading reference files on demand lower the
-  baseline?
-- Did the weekly pace check or the running-session cap ever hold a start, and was that right? Set
-  `pace_margin_pct` and `max_running_sessions` from that.
-- Which rows were marked routed, and did any ordinary row stop for re-tiering? Did a round cap or a
-  moved release target ever hold a round?
-- How many starts became cards ("Starts the app refuses"), and how long did each wait for a click?
-  Did step 0's away-mode warning change what the user queued?
-- Did a successor coordinator resume from the run-state file without asking the user what the file
-  already held? Was any stale card clicked, or withdrawn by its predecessor?
-- How many cards were cancelled by a typed message, and was any waiting decision lost anyway?
-- How many bug-echo cards were asked, how many scans ran, and what did each find? Did the user
-  still have to ask for one?
-- How many files did side sessions ask for, and how many did the file watch find first? Did either
-  ever find two rows on one file, and what did the user choose?
-- Did a successor that resumed from files (the exception at the top of this file) drift from the
-  procedure, or resume something the earlier yes did not cover? How often did it stop for the typed
-  command, and was each stop right?
-
-Record the answers beside this file before changing it.
+Neither file is read during a run. `references/history.md` holds the evidence behind each rule: the
+runs and decisions that produced it. `references/revisit.md` is the checklist to answer after every
+2 to 3 runs; the answers go in `revisits/<date>.md` beside this file, before the skill is changed.
