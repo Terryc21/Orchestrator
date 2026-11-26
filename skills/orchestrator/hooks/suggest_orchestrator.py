@@ -25,12 +25,17 @@ import re
 import sys
 
 MARKER = "it never invokes itself"
+# A bare mention of "orchestrator" or "overnight" is not enough: talk about the skill itself, or an
+# overnight build, matched before 11/26/2026. Each phrase now asks for coordination work.
+WORK = r"(?:rows|blockers|backlog|sessions|tasks|tickets|issues|items)"
 PHRASES = [
-    r"\borchestrat\w*",
+    r"\b(?:use|run|start|try) (?:the |an |a )?orchestrat\w*",
+    r"\borchestrat\w* (?:the|these|those|my|some|all)\b",
     r"\bcoordinat\w* (?:the|these|those|my|some|all)\b",
     r"\bwhile (?:i'?m|i am) (?:away|out|gone|asleep|sleeping)\b",
     r"\bwhile i sleep\b",
-    r"\bovernight\b",
+    rf"\b{WORK}\b[^.\n]{{0,60}}\bovernight\b",
+    rf"\bovernight\b[^.\n]{{0,60}}\b{WORK}\b",
     r"\brun (?:the|these|my) blockers\b",
     r"\bone session per row\b",
     r"\bwork through (?:the|these|those) rows\b",

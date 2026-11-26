@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Fixes from a skill-reviewer pass (11/26/2026), six small findings:
+  - The batch brief no longer names an undefined `<worktrees folder>`: each extra worktree goes
+    beside the session's own (`git worktree add "../<short name>-<row>"` from its top folder).
+  - The description no longer says the skill "never archives": it never commits, pushes, archives
+    or sends to a reviewer without the user's word naming it.
+  - The archive recommendation for a batch names the branches it created as well as its worktrees.
+  - The suggestion hook no longer fires on a bare mention of "orchestrator" or "overnight"; it needs
+    a request to orchestrate, or "overnight" near rows, blockers, a backlog or similar. Two tests.
+  - The skill README lists `likelihood.md`, `history.md`, `revisit.md` and `revisits/`, and says
+    where the tests live.
+  - The morning file's "Cards to click" lists only cards that exist; a queued row with no card yet
+    goes under "Rows not started".
+
 - SKILL.md is shorter (833 to 746 lines, 11,039 to 9,538 words). The "Checks from earlier runs"
   table and each rule's full evidence moved to `references/history.md`; the Revisit checklist moved
   to `references/revisit.md`. Neither is read during a run. Each rule keeps a one-line reason in

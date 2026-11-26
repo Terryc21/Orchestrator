@@ -103,6 +103,10 @@ decision for you, and never ends a process it did not start.
 | `references/ready-note.md` | The report each side session writes when its row is done |
 | `references/morning-file.md` | The away-mode decision file |
 | `references/config.md` | Every config field |
+| `references/likelihood.md` | The default likelihood scale, and how a rating is written |
+| `references/history.md` | The evidence behind each rule (not read during a run) |
+| `references/revisit.md` | The checklist to answer after every 2 to 3 runs (not read during a run) |
+| `revisits/` | The dated answers to that checklist |
 | `config.example.json` | A filled-in config |
 | `scripts/build_slot.py` | Runs a build only when a slot is free and the machine gate passes; stops it under critical memory pressure |
 | `scripts/machine_gate.py` | Checks memory pressure, CPU, disk space and competing processes before a build |
@@ -111,7 +115,7 @@ decision for you, and never ends a process it did not start.
 
 ## Tests
 
-From the repository's `tests` folder:
+The tests live outside this folder, in the repository's `tests` folder. From there:
 
 ```bash
 python3 -m unittest -q test_orchestrator_scripts

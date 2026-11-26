@@ -21,8 +21,10 @@ line also becomes a card in the coordinator's session (SKILL.md, "How questions 
 
 ## 0a. Cards to click, in this order (and cards not to click)
 
-Every start the app refused overnight ("Starts the app refuses"): queued rows and successors, one line
-each with the card's session title, its row, why it waits, and what clicking it starts. Then every
+Every card showing for a start the app refused overnight ("Starts the app refuses"): successors, and
+queued rows that got a card once the caps had room. One line each with the card's session title, its
+row, why it waits, and what clicking it starts. A queued row with no card yet goes under "Rows not
+started", with the row it waits behind. Then every
 card still showing that must not be clicked (superseded, or a predecessor's not yet withdrawn), with
 the reason. "None" when there are none.
 

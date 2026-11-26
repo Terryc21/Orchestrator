@@ -649,6 +649,22 @@ class HookTests(unittest.TestCase):
             r = self.hook(prompt)
             self.assertEqual((r.returncode, r.stdout.strip()), (0, ""), prompt)
 
+    def test_a_mention_of_the_skill_or_an_overnight_build_is_silent(self):
+        # Both fired by accident on 11/26/2026, in a session working on the skill itself.
+        for prompt in ("Is the orchestrator skill ready for public release?",
+                       "/skill-reviewer review scoped to orchestrator",
+                       "run the archive build overnight"):
+            r = self.hook(prompt)
+            self.assertEqual(r.stdout.strip(), "", prompt)
+
+    def test_asking_for_coordination_still_adds_the_note(self):
+        for prompt in ("use the orchestrator on the release blockers",
+                       "orchestrate these fixes for me",
+                       "clear the backlog overnight",
+                       "overnight, work the open rows"):
+            r = self.hook(prompt)
+            self.assertIn("/orchestrator", r.stdout, prompt)
+
     def test_run_state_skip_is_for_the_file_name_only(self):
         # Talking about run state in general still gets the note; only a named run-state file skips it.
         r = self.hook("coordinate these rows overnight and keep a run-state file")

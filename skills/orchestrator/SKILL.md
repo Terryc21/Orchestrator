@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Coordinate a batch of ledger rows across fresh side sessions while this session only checks and records their results; present mode asks as it goes, away mode (overnight) leaves one morning file. Started by the user with /orchestrator; never builds, commits, pushes or archives, and sends to a reviewer only after the user's own approval in this session.
+description: Coordinate a batch of ledger rows across fresh side sessions while this session only checks and records their results; present mode asks as it goes, away mode (overnight) leaves one morning file. Started by the user with /orchestrator; never builds, and never commits, pushes, archives or sends to a reviewer without the user's own word naming it.
 disable-model-invocation: true
 ---
 
@@ -726,8 +726,9 @@ archived": uncommitted work, still in use, open questions, linked sessions). For
 measure from its READY note's file stamp instead of a handoff block's time.
 - **Safe:** recommend archiving it, by title, with the checks that passed and what it made or
   found that the user might want first (links, commands, paths). For a batch, name each worktree
-  it made beyond its own: archiving removes only the session's own worktree, so the
-  recommendation asks to remove the others too, each only if it is clean or its work is landed. Present mode: one button per
+  it made beyond its own, and each branch it created: archiving removes only the session's own
+  worktree, so the recommendation asks to remove the others too, each only once its row has landed
+  or its work is saved outside it. Present mode: one button per
   session in the next batched question, plus "keep for now"; a general "yes" approves nothing.
   Away mode: the morning file's "Recommended to archive" list; nothing is archived overnight.
 - **Hold:** no recommendation. List it with each failing check and what would clear it (present
