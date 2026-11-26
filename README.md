@@ -116,7 +116,8 @@ would collide.
 **Configure each project.** The orchestrator reads `.claude/orchestrator.json`;
 [config.example.json](skills/orchestrator/config.example.json) is a filled-in example, and
 [references/config.md](skills/orchestrator/references/config.md) explains every field. carry-on
-reads its own config (see [carry-on's README](https://github.com/Terryc21/carry-on#configure-a-project)).
+reads its own config: see [its SKILL.md](skills/carry-on/SKILL.md) ("Setup: the project config") and
+[config.example.json](skills/carry-on/config.example.json).
 
 **Optional hook.** A small hook suggests typing `/orchestrator` when a prompt describes this kind of
 work. Register it in `~/.claude/settings.json` under `hooks.UserPromptSubmit`, pointing at the
@@ -185,7 +186,7 @@ None of these is required. Each one the orchestrator finds through your config.
 
 ## carry-on comes with it
 
-[carry-on](https://github.com/Terryc21/carry-on) hands a session off safely: it measures everything
+[carry-on](skills/carry-on/) hands a session off safely: it measures everything
 still open, makes sure each item is carried by the plan, a ledger row or a checked copy, and writes
 the continuation note. The orchestrator relies on it for every handoff, so it is bundled here.
 

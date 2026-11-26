@@ -82,7 +82,7 @@ This skill adds coordination only. It does not restate, and must not contradict:
 | Starting successors | The standing permission named in the config (`standing_permissions_source`); read it at setup and follow its cautions | Restating the permission |
 | Archive checks on a finished session | carry-on's section "When a handed-off session is archived" (checks and verdict only; the user approves) | A second set of archive checks |
 | A still point, or handing this session off | carry-on (config `carry_on_config`) | A second handoff procedure |
-| Anything a reviewer will read (handoff, fingerprint, send) | collabo, including its "Preparing a round without it loaded" section | Any send step |
+| Anything a reviewer will read (handoff, fingerprint, send) | The review skill named in config `review.skill`, including its steps for preparing a round when it is not loaded | Any send step |
 | Ledger rules (backups, verifier, status changes) | The ledger skill and the project's `project_rules` | Ledger format |
 | Wording, dates, paths, model routing, weeds check, opportunistic findings, before/after narrative | The user's CLAUDE.md and memory | Copies of those rules |
 | The likelihood scale every finding and decision is rated on | The user's own scale where their instruction files define one; otherwise `references/likelihood.md`, the default that ships with this skill | A second scale beside the user's |
@@ -358,7 +358,7 @@ approved.
 Before choosing anything, measure (never cite from memory or an earlier note):
 - the main branch at the remote (`git ls-remote`), so every side session's base is current;
 - the ledger gate, by running the configured verifier and reading its JSON;
-- the review status, by the configured status command (collabo's mode first, if collabo is used);
+- the review status, by the configured status command (the review skill's own mode first, where it has one);
 - live sessions: `list_sessions` with `linked: true`, and `ListAgents`;
 - the build gate readings from the config.
 
@@ -384,8 +384,7 @@ For each candidate row:
    recommends a costlier model than `models` would, the rule wins (the user's decision, 11/20/2026:
    no row waits on a model mismatch). Name the model and the reason in the brief.
 5. **Mark its review tier: ordinary or routed.** Routed if any file it will touch matches the
-   review skill's high-consequence paths (for collabo: the project's `high_consequence` entry in
-   its `projects.json`), or the row is a one-way decision, or it needs device or production proof.
+   review skill's high-consequence paths (wherever that skill lists them for the project), or the row is a one-way decision, or it needs device or production proof.
    Unsure means routed. With no `review.skill`, every row is ordinary: there is no reviewer to
    route to. Step 0 shows the tier beside the model; the brief carries it, and only a routed row's
    brief prepares a review round.
@@ -614,15 +613,14 @@ A reviewer send is a decision of its own. List it with its recomputed fingerprin
 **Present mode: the coordinator is the session that sends.** For each send, in landing order:
 recompute the fingerprint just before asking and check it against the latest verified READY note (a
 mismatch: do not ask; step 5); ask the review skill's own send question here, exactly as that skill
-words it (for collabo: the question carries `Fingerprint: <line>` and the approving option is exactly
-`Send this review`, with the routing message, what the reviewer is asked to decide, and the
+words it (its exact question, fingerprint line and approving option, with the routing message, what the reviewer is asked to decide, and the
 before/after visible); after the user's own click, run the review skill's own authorize and send steps,
-and nothing else. collabo's `authorize` reads the asking session's own transcript, so the click must
-come here; one click authorizes one send, so each send gets its own card (two sends on one card
+and nothing else. The click must come here: a review skill may check the approval against the
+transcript of the session that asked; one click authorizes one send, so each send gets its own card (two sends on one card
 authorize only the first). A typed answer ("send it") never authorizes a send: treat it as a yes to
 asking, and put the send card up in the same reply. Never write the approval, never pass a flag that skips it,
 and never send on any answer but the user's. Follow the review skill's rules as files when it is not
-loaded (for collabo: its "Preparing a round without it loaded" and authorized-send sections). Record
+loaded (its sections for preparing a round and for an authorized send). Record
 the send in the review log through its own tool (6.2). Away mode: no sends; each waits in the morning
 file's section 2.
 
@@ -737,7 +735,7 @@ If this session itself should hand off, use carry-on.
 
 ## Checks from earlier runs
 
-Each of these happened in a run on Stuffolio (the first on 11/19-20/2026, later ones as dated); each
+Each of these happened in a real run of this skill (the first on 11/19-20/2026, later ones as dated); each
 is a step above, listed here with its evidence.
 
 | Check | Why |
@@ -754,8 +752,8 @@ is a step above, listed here with its evidence.
 | A run-state file, and a short resume form of step 0 (11/20-23/2026) | Five coordinator handoffs lost the coordinator's own id, folder and cards: a predecessor's card could not be withdrawn, detached side sessions lost their coordinator, a READY path went to the wrong folder |
 | Stand a session down before starting its successor (11/22/2026) | A queued message woke a stopped session, which resumed editing while its successor was being briefed on the same worktree |
 | One card per gating decision; nothing asked lives only on a card (11/22-23/2026) | Typed messages cancelled four card sets of up to four questions each; a typed "send it" could not authorize a send, so a second card was needed |
-| A row's file set is checked again at each wake, not only when rows are chosen (11/23/2026) | 5j edited a test outside its files (11/21) and 5w added a file its brief allowed (11/21); neither collided, but only the side sessions themselves checked, and step 5 compared a worktree with its own note, not with its brief |
-| The coordinator offers the sibling scan when a fix becomes final (11/22/2026) | A588, A581 and A448 landed and no session offered bug-echo: the side sessions could not ask, and no step owned it. The user had to ask; the scan then found 2 bugs and about 40 watch sites |
+| A row's file set is checked again at each wake, not only when rows are chosen (11/23/2026) | One side session edited a test outside its files (11/21) and another added a file its brief allowed (11/21); neither collided, but only the side sessions themselves checked, and step 5 compared a worktree with its own note, not with its brief |
+| The coordinator offers the sibling scan when a fix becomes final (11/22/2026) | Three fixes landed and no session offered bug-echo: the side sessions could not ask, and no step owned it. The user had to ask; the scan then found 2 bugs and about 40 watch sites |
 
 ## Revisit (after 2 to 3 runs)
 

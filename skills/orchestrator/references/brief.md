@@ -7,7 +7,7 @@ Fill in every `<field>`. A brief that cannot fill a field is not ready: resolve 
 Row <row id>: <one sentence: what done looks like>.
 
 Your short name: <short name>, the part of your session title that the coordinator's title pattern
-(<session_title_pattern>) fills in, e.g. "5g" in "Stuffolio 5g". Use it in your READY note's file
+(<session_title_pattern>) fills in, e.g. "5g" in "MyApp 5g". Use it in your READY note's file
 name, your build-slot label and your simulator's name.
 
 Your coordinator: <coordinator title>, id <coordinator id | "the session that started you; your
@@ -99,8 +99,8 @@ coordinator records; the user decides. A product or wording choice goes into you
 open decision with your recommendation; build with the recommended choice and mark it provisional.
 
 <Only if config review.skill is set and this row's review tier is routed: "Prepare the round
-with <review.skill>'s own preparation steps (for collabo: its section 'Preparing a round without it
-loaded'): its checks, registration and fingerprint. Registration is the review skill's own record
+with <review.skill>'s own preparation steps (including its steps for preparing a round when it is not
+loaded): its checks, registration and fingerprint. Registration is the review skill's own record
 and is yours to write; the review log the coordinator keeps (config review.status_file) is not.
 Do not ask the send question and do not send.">
 <Otherwise leave this paragraph out, and the READY note's fingerprint line reads "none".>

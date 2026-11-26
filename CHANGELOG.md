@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The skill no longer names a particular review skill. SKILL.md and the brief say "the review
+  skill's own" wording, high-consequence paths, mode and preparation steps, where they used to give
+  one private review skill's specifics as examples; a project that relies on those specifics puts
+  them in its config's `project_rules`. The history table and the brief's example no longer carry
+  one project's row ids, session names or app name.
+- README: carry-on's links point at the bundled copy (`skills/carry-on/`), since its own repository
+  is not public. The sync tool and lock file still name that repository as the source.
+
 - orchestrator: `measure_ready.py check` now reads a READY note whose `Worktree fingerprint:` line
   holds `worktree-hash`'s whole output (`worktree-hash <sha> files=<n> head=<commit>`), not only the
   bare hash. Before, that line was reported as SKIP ("no fingerprint line"), so the worktree check
