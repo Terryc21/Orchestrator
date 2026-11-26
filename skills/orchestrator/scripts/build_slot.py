@@ -5,6 +5,7 @@
                     [--gate SHELL_CMD] [--abort-at-pressure-level N [--abort-after-seconds S]
                     [--abort-grace-seconds S]] -- COMMAND [ARG...]
   build_slot.py status [--config CFG] [--lock-dir DIR]
+  build_slot.py waits [--config CFG] [--lock-dir DIR] [--last N]
 
 --config reads the orchestrator config's `builds` block (lock_dir, max_concurrent_builds,
 lock_wait_minutes, gate_command, abort_at_pressure_level, abort_after_seconds,
@@ -33,6 +34,12 @@ Exit codes: the command's own code (128+N if signal N ended it); 75 when no slot
 gate never passed in time; 76 when the build was stopped under memory pressure; 77 when the gate
 command is broken; 2 for usage or config errors. Nothing runs on 75, 77 or 2. A command that itself
 exits 75, 76 or 77 passes that code through; the "build_slot:" lines on stderr say which happened.
+
+Waits. Every run appends one JSON line to DIR/waits.jsonl: its label, when it asked, how long it
+waited for a slot and how long for the gate, how many gate checks failed and the last reason given,
+which slot it took, the outcome (ran, timeout, gate-broken) and the build's exit code and length.
+`waits` prints the last N records (default 20), one per line. A record that cannot be written is
+reported on stderr and never stops a build.
 
 Test hooks (environment): BUILD_SLOT_POLL_SECONDS (default 10), BUILD_SLOT_GATE_RETRY_SECONDS (30),
 BUILD_SLOT_WATCH_SECONDS (15), BUILD_SLOT_PRESSURE_CMD (a shell command printing the level).
@@ -119,10 +126,11 @@ def acquire(lock_dir, slots, deadline, label):
         for i in range(1, slots + 1):
             fd = try_take(os.path.join(lock_dir, f"slot-{i}.lock"), label)
             if fd is not None:
-                say(f"took slot-{i} after waiting {int(time.time() - waited_since)} s")
-                return fd, i
+                waited = time.time() - waited_since
+                say(f"took slot-{i} after waiting {int(waited)} s")
+                return fd, i, waited
         if time.time() >= deadline:
-            return None, None
+            return None, None, time.time() - waited_since
         if not announced:
             say(f"all {slots} slot(s) busy; waiting up to {round(max(deadline - time.time(), 0) / 60, 1)} min")
             announced = True
@@ -138,20 +146,29 @@ def release(fd):
 
 
 def run_gate(gate):
-    """Return 'pass', 'fail' or 'broken'."""
+    """Return ('pass' | 'fail' | 'broken', the gate's reasons)."""
     try:
         r = subprocess.run(gate, shell=True, capture_output=True, text=True, timeout=120)
     except subprocess.TimeoutExpired:
         say("gate timed out; treating as not passed")
-        return "fail"
+        return "fail", "gate timed out"
     if r.returncode == 0:
-        return "pass"
+        return "pass", ""
     reasons = "; ".join(line.strip() for line in (r.stdout + r.stderr).splitlines() if line.strip())
     if r.returncode in BROKEN_GATE_CODES:
         say(f"gate command is broken (exit {r.returncode}): {reasons or 'no output'}")
-        return "broken"
+        return "broken", reasons
     say(f"gate not passed (exit {r.returncode}): {reasons or 'no reason given'}")
-    return "fail"
+    return "fail", reasons
+
+
+def log_wait(lock_dir, record):
+    """Append one run's wait record to <lock_dir>/waits.jsonl; never fail the build over it."""
+    try:
+        with open(os.path.join(lock_dir, "waits.jsonl"), "a") as f:
+            f.write(json.dumps(record) + "\n")
+    except OSError as e:
+        say(f"could not record the wait: {e}")
 
 
 def pressure_level():
@@ -236,25 +253,49 @@ def run(args):
     except SystemExit as e:
         print(e, file=sys.stderr)
         return 2
-    deadline = time.time() + float(opts["wait_minutes"]) * 60
+    asked = time.time()
+    deadline = asked + float(opts["wait_minutes"]) * 60
+    rec = {"label": args.label, "asked": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(asked)),
+           "slot_wait_s": 0.0, "gate_wait_s": 0.0, "gate_fails": 0, "gate_reason": "", "slot": None}
+
+    def finish(outcome, **extra):
+        rec.update({"slot_wait_s": round(rec["slot_wait_s"], 1),
+                    "gate_wait_s": round(rec["gate_wait_s"], 1), "outcome": outcome, **extra})
+        say(f"waited {rec['slot_wait_s']} s for a slot and {rec['gate_wait_s']} s for the gate"
+            + (f" ({rec['gate_fails']} failed check(s); last: {rec['gate_reason']})"
+               if rec["gate_fails"] else ""))
+        log_wait(opts["lock_dir"], rec)
+
     while True:
-        fd, slot_no = acquire(opts["lock_dir"], opts["slots"], deadline, args.label)
+        fd, slot_no, waited = acquire(opts["lock_dir"], opts["slots"], deadline, args.label)
+        rec["slot_wait_s"] += waited
         if fd is None:
             say(f"no slot free (or gate not passed) within {opts['wait_minutes']} min; nothing was run")
+            finish("timeout")
             return WAIT_TIMEOUT
+        rec["slot"] = slot_no
         if not opts["gate"]:
             break
-        verdict = run_gate(opts["gate"])
+        gate_started = time.time()
+        verdict, reasons = run_gate(opts["gate"])
         if verdict == "pass":
+            rec["gate_wait_s"] += time.time() - gate_started
             break
         release(fd)
         if verdict == "broken":
+            rec["gate_reason"] = reasons
             say(f"nothing was run; fix the gate command (exit {GATE_BROKEN})")
+            finish("gate-broken")
             return GATE_BROKEN
+        rec["gate_fails"] += 1
+        rec["gate_reason"] = reasons or "no reason given"
         if time.time() + GATE_RETRY_SECONDS >= deadline:
+            rec["gate_wait_s"] += time.time() - gate_started
             say(f"gate still not passed near the end of {opts['wait_minutes']} min; nothing was run")
+            finish("timeout")
             return WAIT_TIMEOUT
         time.sleep(GATE_RETRY_SECONDS)
+        rec["gate_wait_s"] += time.time() - gate_started
 
     child = None
 
@@ -277,11 +318,14 @@ def run(args):
         record = read_record(fd)
         record["pgid"] = child.pid
         write_record(fd, record)
+        build_started = time.time()
         if opts["abort_at_pressure_level"]:
-            code, _aborted = watch(child, opts, signal_group)
+            code, aborted = watch(child, opts, signal_group)
         else:
-            code = child.wait()
-        return 128 - code if code < 0 else code
+            code, aborted = child.wait(), False
+        code = 128 - code if code < 0 else code
+        finish("aborted" if aborted else "ran", exit=code, build_s=round(time.time() - build_started, 1))
+        return code
     finally:
         release(fd)
         say(f"freed slot-{slot_no}")
@@ -319,12 +363,38 @@ def status(args):
     return 0
 
 
+def waits(args):
+    try:
+        opts = options(args)
+    except SystemExit as e:
+        print(e, file=sys.stderr)
+        return 2
+    try:
+        with open(os.path.join(opts["lock_dir"], "waits.jsonl")) as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        print("no waits recorded")
+        return 0
+    for line in lines[-max(args.last, 1):]:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        print(f"{r.get('asked')} label={r.get('label') or '-'} slot_wait={r.get('slot_wait_s')}s "
+              f"gate_wait={r.get('gate_wait_s')}s gate_fails={r.get('gate_fails')} "
+              f"outcome={r.get('outcome')}" + (f" exit={r['exit']} build={r.get('build_s')}s" if "exit" in r else "")
+              + (f" last_gate_reason={r['gate_reason']!r}" if r.get("gate_reason") else ""))
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     s = sub.add_parser("status")
-    for sp in (r, s):
+    w = sub.add_parser("waits")
+    w.add_argument("--last", type=int, default=20)
+    for sp in (r, s, w):
         sp.add_argument("--config")
         sp.add_argument("--lock-dir")
     r.add_argument("--slots", type=int)
@@ -343,6 +413,8 @@ def main():
         if args.command and args.command[0] == "--":
             args.command = args.command[1:]
         return run(args)
+    if args.cmd == "waits":
+        return waits(args)
     return status(args)
 
 

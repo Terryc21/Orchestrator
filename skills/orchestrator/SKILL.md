@@ -157,6 +157,12 @@ when the user approved the start earlier in the same turn or left a standing per
   List them first in the morning file, in the order to click them. Never start rows early, past
   `max_parallel_builders` or `max_running_sessions`, to get around this: the caps protect the machine
   and the plan.
+- **A queued row's card waits for room.** A card starts its session whenever it is clicked, whatever
+  is running then. So propose a queued row's card only when the caps have room for it (a running
+  row's READY note was recorded, or its row left the run); until then list the row as queued, with
+  the row it waits behind (away mode: in the morning file). A successor's card replaces the session
+  it succeeds and is proposed as before. *Why:* on 11/25/2026 a card proposed while three rows ran
+  was clicked before any finished, and four ran against a cap of three.
 - **Step 0 in away mode says so** in one line, with the rows likely to need a successor overnight (a
   long build, a round expected to run past its hand-off point, step 8), so the user can shorten
   the queue or accept that those rows wait for the morning.
@@ -325,7 +331,8 @@ showing (which to click, which not), and what changed since the predecessor's la
 The user's earlier yes covers the inherited rows and the unchanged config; new rows, a changed
 config or a change of mode still need the full step 0. Then:
 - **Re-point each inherited side session** that is running or has work left: one line by id, "Your
-  coordinator is now <title> (<id>); send your READY path and questions here." Clear an open
+  coordinator is now <title> (<id>); send your READY path and questions here, by SendMessage to that
+  id: your turn's ending is reported to the session that started you, not to me." Clear an open
   question first ("A side session with an open question cannot read your messages").
 - **Withdraw stale cards through the session that proposed them.** Only the proposing session can
   withdraw a card (`dismiss_task` from any other answers "No pending task"). Ask the predecessor by
@@ -398,7 +405,8 @@ line. Start nothing past the run limits, the running-session cap or the weekly p
 **Cap on running side sessions.** At most `limits.max_running_sessions` (default 3) side sessions
 work at once, of every kind: build, design and read-only rows and successors. A session counts from
 its start, or from a follow-up sent to it, until its READY note for that round is recorded or its
-row leaves the run. Queue the rest in the approved order.
+row leaves the run. Queue the rest in the approved order; a queued row that will start from a card
+gets its card only when there is room ("Starts the app refuses").
 
 **Parallel builds, two layers** (config `builds`; defaults apply when it has none):
 - **Cap on builder sessions.** At most `max_parallel_builders` (default 3) build rows run at once,
@@ -606,9 +614,12 @@ A reviewer send is a decision of its own. List it with its recomputed fingerprin
 **Before a routed row's next round, and before each send:**
 - **Round cap.** A round past the cap the user set in step 0 is neither prepared nor sent without
   the user's word; ask (away mode: morning-file line, and the round waits).
-- **Release scope.** Re-read the row's target release from the ledger now. If it moved since step
-  0 recorded it, or since the round was prepared, do not ask the send question: recommend holding
-  or retiring the round instead, with both targets.
+- **Release scope.** Re-read the row's target release from the ledger now, and compare it with what
+  step 0 recorded and with the target when the round was prepared. If it moved out of the release
+  being worked on, or is now undecided, do not ask the send question: recommend holding or retiring
+  the round instead, with both targets. If it moved into that release, ask the send question as
+  usual, with one line naming the move and both targets. *Why:* on 11/25/2026 a row promoted into
+  the release had its send held, and the user's answer to the scope question was "send".
 
 **Present mode: the coordinator is the session that sends.** For each send, in landing order:
 recompute the fingerprint just before asking and check it against the latest verified READY note (a
@@ -763,7 +774,8 @@ Promote, change or retire this skill on evidence. At the revisit, check:
 - Did away mode ever need a decision it could not defer? What happened?
 - Was any tool in "Where it runs" missing or failing, and did the run stop or degrade as the table
   says?
-- How long did side sessions wait for build slots and for the gate (which limit held them), and
+- How long did side sessions wait for build slots and for the gate (which limit held them:
+  `build_slot.py waits` lists each run's record), and
   did any build collide or hit memory pressure anyway? Did the load watch stop new rows? Was any
   build stopped under critical pressure (exit 76), and did its rerun pass? Set
   `max_parallel_builders`, `max_concurrent_builds`, the gate limits and the abort timing from that.

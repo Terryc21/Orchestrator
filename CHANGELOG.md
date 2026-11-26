@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Fixes from the 11/26/2026 revisit (`skills/orchestrator/revisits/2026-11-26.md`), findings 1, 2,
+  4, 5 and 6:
+  - `measure_ready.py check` fails a hash row whose path is shortened (`…/name.md`) instead of
+    passing over it; the READY-note template asks for every path in full.
+  - The brief tells a side session to send its READY path to the coordinator by `SendMessage`,
+    since its turn's ending is reported to the session that started it, which can be an earlier
+    coordinator; it also says the coordinator id is never the one inside the notes folder's path.
+    The re-point message to inherited side sessions says the same.
+  - `build_slot.py` records every run in `<lock_dir>/waits.jsonl` (slot wait, gate wait, failed gate
+    checks and the last reason, outcome, exit code, build length), prints a one-line summary, and
+    `build_slot.py waits` lists the records.
+  - A queued row's start card is proposed only when the running-session and builder caps have room;
+    a card proposed while the caps were full could start a session past them.
+  - The release-scope check holds a reviewer send only when the row's target moved out of the
+    release or became undecided; a move into the release is named in one line and the send question
+    is asked as usual.
+
 - The skill no longer names a particular review skill. SKILL.md and the brief say "the review
   skill's own" wording, high-consequence paths, mode and preparation steps, where they used to give
   one private review skill's specifics as examples; a project that relies on those specifics puts

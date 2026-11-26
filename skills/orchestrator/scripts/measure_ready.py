@@ -62,6 +62,9 @@ import time
 HEX64 = r"[0-9a-f]{64}"
 BACKTICK_PATH = re.compile(r"`(/[^`]+)`")
 BACKTICK_HASH = re.compile(rf"`({HEX64})`")
+# A path written shortened ("…/name.md", ".../name.md") cannot be measured. Before 11/26/2026 a
+# line pairing one with a hash was passed over without a word.
+SHORT_PATH = re.compile(r"`((?:…|\.\.\.)/?[^`]*)`")
 SUM_LINE = re.compile(rf"^\s*({HEX64})\s+\*?(/.+?)\s*$")
 LIST_LINE = re.compile(rf"^\s*({HEX64})\s+\*?(\S.*?)\s*$")
 # A note may carry the bare hash or worktree-hash's whole output line ("worktree-hash <sha> files=N
@@ -193,6 +196,12 @@ def check_hashes(text):
             pairs.append((m.group(2), m.group(1)))
         else:
             paths, hashes = BACKTICK_PATH.findall(line), BACKTICK_HASH.findall(line)
+            short = SHORT_PATH.findall(line)
+            if hashes and short and not paths:
+                unpaired += 1
+                report("FAIL", "hashes", f"shortened path {short[0][:60]!r} beside a hash: write the "
+                       f"absolute path so it can be measured: {line.strip()[:120]}")
+                continue
             if len(paths) == 1 and len(hashes) == 1:
                 pairs.append((paths[0], hashes[0]))
             elif paths and hashes:

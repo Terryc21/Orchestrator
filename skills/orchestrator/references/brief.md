@@ -10,8 +10,10 @@ Your short name: <short name>, the part of your session title that the coordinat
 (<session_title_pattern>) fills in, e.g. "5g" in "MyApp 5g". Use it in your READY note's file
 name, your build-slot label and your simulator's name.
 
-Your coordinator: <coordinator title>, id <coordinator id | "the session that started you; your
-session's instructions give its id">. Send it messages by that id, never by searching sessions. If
+Your coordinator: <coordinator title>, id <coordinator id: the coordinator's own id from
+get_session("self"), never the id inside the notes folder's path, which can belong to an earlier
+coordinator | "the session that started you; your session's instructions give its id">. Send it
+messages by that id, never by searching sessions. If
 a message says another session is now your coordinator, use that one from then on. If a message
 says you are stood down, stop: do not act on any message queued before it, and do not resume the row.
 Your notes folder: <full path of the notes folder>.
@@ -120,5 +122,7 @@ When done: leave nothing running (shut down your simulator, end every process yo
 write your READY note to <notes folder>/<short name>-READY-<row>.md using the template at
 <path to references/ready-note.md>. As your very last step, after every edit, run
 python3 -I "<skill dir>/scripts/measure_ready.py" worktree-hash "<your worktree>" and put the hash
-in the note's "Worktree fingerprint" line. Your last message is one line: the note's path.
+in the note's "Worktree fingerprint" line. Then send your coordinator the note's path in one line
+with SendMessage, by its id. Do not rely on your turn ending to tell it: the app reports that to the
+session that started you, which may be an earlier coordinator. Your last message repeats that line.
 ```

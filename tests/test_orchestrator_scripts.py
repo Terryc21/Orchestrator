@@ -126,6 +126,42 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(r.returncode, 75, r.stderr)
         self.assertFalse(marker.exists())
 
+    def wait_records(self):
+        path = self.locks / "waits.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()]
+
+    def test_every_run_records_its_wait(self):
+        r = self.slot("--label", "7a", cmd=py_cmd("import sys;sys.exit(3)"))
+        self.assertEqual(r.returncode, 3)
+        (rec,) = self.wait_records()
+        self.assertEqual((rec["label"], rec["outcome"], rec["exit"], rec["slot"]), ("7a", "ran", 3, 1))
+        self.assertEqual((rec["gate_fails"], rec["gate_wait_s"]), (0, 0.0))
+        self.assertIn("waited", r.stderr)
+
+    def test_a_failing_gate_records_its_wait_and_reason(self):
+        flag = self.dir / "gate-passed-once"
+        gate = f"test -f '{flag}' || {{ touch '{flag}'; echo 'memory pressure 2 > 1'; exit 1; }}"
+        r = self.slot("--label", "7b", "--gate", gate, cmd=py_cmd("pass"), wait="0.5")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (rec,) = self.wait_records()
+        self.assertEqual((rec["outcome"], rec["gate_fails"]), ("ran", 1))
+        self.assertIn("memory pressure", rec["gate_reason"])
+        self.assertGreater(rec["gate_wait_s"], 0.2)  # one GATE_RETRY_SECONDS (0.3) at least
+        out = subprocess.run([PY, "-I", str(SLOT), "waits", "--lock-dir", str(self.locks)],
+                             capture_output=True, text=True, timeout=30).stdout
+        self.assertIn("label=7b", out)
+        self.assertIn("gate_fails=1", out)
+
+    def test_a_timeout_is_recorded_too(self):
+        holder = self.slot(cmd=py_cmd("import time;time.sleep(3)"), popen=True)
+        self.wait_until_running()
+        r = self.slot("--label", "late", cmd=py_cmd("pass"), wait="0.02")
+        holder.wait(timeout=30)
+        self.assertEqual(r.returncode, 75)
+        late = [x for x in self.wait_records() if x["label"] == "late"]
+        self.assertEqual(late[0]["outcome"], "timeout")
+        self.assertGreater(late[0]["slot_wait_s"], 0)
+
     def test_killed_wrapper_keeps_slot_held_until_its_build_ends(self):
         # The wrapper is SIGKILLed (no cleanup runs); its build keeps going. The slot must stay
         # held until that orphaned build ends, then come free.
@@ -312,6 +348,16 @@ class MeasureTests(unittest.TestCase):
         for level in ("Probable", "Likely", "Unlikely", "Rare", "Improbable", "uncertain"):
             self.assertIn(f"**{level}**", text)
         self.assertIn("| n/a |", text)
+
+    def test_a_shortened_path_beside_a_hash_fails_not_skips(self):
+        # 7k and 7n wrote "…/evidence/report.md" beside a hash (11/25/2026); it was passed over.
+        a = self.wt / "a.txt"
+        note = self.note(f"# X READY\n| Handoff | `{a}` | `{self.sha(a)}` |\n"
+                         f"| Report | `…/evidence/report.md` | `{'1' * 64}` |\n")
+        r = self.check(note)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL hashes: shortened path", r.stdout)
+        self.assertIn("PASS hashes", r.stdout)  # the absolute row is still measured
 
     def full_output_note(self):
         out = subprocess.run([PY, "-I", str(MEASURE), "worktree-hash", str(self.wt)],

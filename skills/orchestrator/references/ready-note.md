@@ -30,7 +30,8 @@ The command prints `worktree-hash <hash> files=<n> head=<commit>`; write the has
 whole line is also accepted.
 
 Write every path and hash in backticks, one path and one full hash per line, so the coordinator's
-`measure_ready.py check` can read them. Compute the worktree fingerprint as your last act, after
+`measure_ready.py check` can read them. Write each path in full, from `/`: a shortened path
+(`…/name.md`) cannot be measured and fails the check. Compute the worktree fingerprint as your last act, after
 every edit: any later change to the worktree makes the coordinator's check fail.
 
 Base: <full commit>. Stacked on, in landing order (one patch per line, or "not stacked"):
