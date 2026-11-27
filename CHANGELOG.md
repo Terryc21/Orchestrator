@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- Fixes from the 11/27/2026 revisit (`skills/orchestrator/revisits/2026-11-27.md`), all twelve
+  findings, each approved by the user on 11/27/2026. Behavior changes for a running coordinator:
+  - **Briefs from the template, checked** (finding 1). Every brief, a successor's included, is built
+    from `references/brief.md`, written to `<notes folder>/<short name>-BRIEF.md` and checked with
+    the new `measure_ready.py brief` before its start or card. The check FAILs on any of the
+    template's fixed lines missing (`BRIEF_REQUIRED`; a test keeps it equal to the template) and on
+    any template field left unfilled. Run on the 11/26-27 run's eleven briefs, it fails all eleven.
+  - **Run limits ask** (finding 4). At `max_sessions_per_run`, `max_run_hours` or the plan-usage
+    stop, starts stop and the user gets one card (away: a morning-file decision) asking whether to
+    continue, and to what limit.
+  - **Carry-forward file for chunked rows** (finding 5). `<notes folder>/<row id>-CARRY.md`, updated
+    at each recorded landing; a successor reads it and the last READY note, not every earlier note.
+  - **Kept worktrees** (findings 9, 10). The archive recommendation names the session's worktree
+    and size; the user's approval covers removing it with `discard_kept_worktree` after re-checking
+    it is carried. Before recommending removal of any path, the live briefs and run-state file are
+    searched for it; a hit holds it.
+  - **Cards while side sessions run** (finding 2). Only starts and sends are asked as cards; other
+    questions go in text under "Still waiting for your answer" and in the closing box, because an
+    open card holds READY notes and the timer.
+  - **Coordinator self-measurement** (finding 3). A `get_usage` reading at every timer firing,
+    recorded READY note and still point, kept in the run-state file's "Context readings" table.
+  - **A card that depends on a landing waits for it** (finding 8); **"Do this task here"** on a start
+    card: say the coordinator cannot build, ask once, then start (finding 12); **step 0's scope rule**
+    recommends going ahead for a row the user named (finding 11).
+  - **Compaction** (finding 7): the brief tells a side session that compacts to write its note with
+    "handoff: context" and stop; ready-note.md and step 8 say the same.
+  - **`measure_ready.py overlap`** (finding 6): an owned or ignored entry ending in `/` covers its
+    whole folder. Tests for the folder match and the brief check; negative controls (removing each
+    fix in a scratch copy) failed the new tests as predicted.
+  - Templates and references follow: brief.md, ready-note.md, morning-file.md, config.md,
+    history.md (an 11/27 evidence table), revisit.md (checks for the new rules), README.
+  - SKILL.md grew from 749 to 799 lines.
+
 - The hand-off defaults are written in one place, `references/config.md` (skill-reviewer finding
   5). SKILL.md and both READMEs name the four keys and point there; step 8 says a missing key takes
   its default from config.md, step 0 names the figures that apply, and the run-state file records

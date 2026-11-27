@@ -45,4 +45,10 @@ Promote, change or retire this skill on evidence. At the revisit, check:
   procedure, or resume something the earlier yes did not cover? How often did it stop for the typed
   command, and was each stop right?
 
+- Rules added 11/27/2026: did any brief fail `measure_ready.py brief`, and was it rebuilt from the
+  template? Did a run limit reach the user, and what did the user choose? Did a carry-forward file
+  keep successor baselines flat along a chunked row? Did any card sit open while side sessions ran,
+  and did the timer's checks keep firing? Did the coordinator's "Context readings" table show it
+  handing off at its point? Was any kept worktree removed after an archive, or held by a live brief?
+
 Record the answers in `../revisits/<date>.md` before changing the skill.

@@ -109,3 +109,23 @@ is a step above, listed here with its evidence.
 | One card per gating decision; nothing asked lives only on a card (11/22-23/2026) | Typed messages cancelled four card sets of up to four questions each; a typed "send it" could not authorize a send, so a second card was needed |
 | A row's file set is checked again at each wake, not only when rows are chosen (11/23/2026) | One side session edited a test outside its files (11/21) and another added a file its brief allowed (11/21); neither collided, but only the side sessions themselves checked, and step 5 compared a worktree with its own note, not with its brief |
 | The coordinator offers the sibling scan when a fix becomes final (11/22/2026) | Three fixes landed and no session offered bug-echo: the side sessions could not ask, and no step owned it. The user had to ask; the scan then found 2 bugs and about 40 watch sites |
+
+## Fixes from the 11/27/2026 revisit
+
+All from the first run on bundle `257f40f` (two coordinators, 11/26 06:58 to 11/27 ~13:00);
+answers and evidence in `../revisits/2026-11-27.md`. The user approved each fix on 11/27/2026.
+
+| Rule | Evidence |
+|---|---|
+| Every brief built from the template and checked with `measure_ready.py brief` (step 3) | 11 of 12 briefs written on `257f40f` were copied from older briefs and lacked the READY-by-SendMessage paragraph the template had gained on 11/26 (finding 1) |
+| A run limit reached asks the user (step 4a) | The run started 11 side sessions against a limit of 8 and ran about 26 hours against 10; no card or morning-file line said so (finding 4) |
+| A row worked in chunks keeps one carry-forward file (step 8) | Five successors on one row each read every earlier READY note: baselines rose from 306,754 to 463,051 tokens, and the work each could do under the 650,000 ceiling fell from about 190,000 to about 96,000 (finding 5) |
+| Archiving names the kept worktree; the approval covers removing it (step 8) | Eight archived sessions kept their worktrees (8.6 GB for one); the coordinator removed each with `discard_kept_worktree`, a step the skill did not name (finding 9) |
+| While side sessions run, only starts and sends are cards | A card open from about 09:10 to 16:20 held a READY note written at 09:30 and every 30-minute timer check behind it; whether the note's message was queued or lost is uncertain (finding 2) |
+| The coordinator reads its own context at every timer firing and READY note, into a "Context readings" table | Orc 1y's last self-reading was 244,424 (11/26 evening); its baseline 178,473 put its hand-off point at 678,473 and its ceiling at 850,000, and it ran past both and was compacted (the user's error log, entry 495). Orc 1z kept such a table and stayed in bounds (finding 3) |
+| `measure_ready.py overlap`: an entry ending in `/` covers its folder | A row that owned `Sources/Module/` and `--ignore ".claude/"` matched nothing, a false FAIL; the coordinator measured by hand (finding 6) |
+| A side session that compacts hands off with "handoff: context" (brief) | One side session compacted at about 522,000 and treated its baseline as void on its own (finding 7) |
+| A card that depends on a landing waits for it | A successor card was clicked before the chunk it built on had landed; its brief's own base check caught it (finding 8) |
+| Search live briefs for a path before recommending its removal | The coordinator removed a scratch worktree its own successor brief offered; the successor stopped on the missing path (the user's error log, entry 487; finding 10) |
+| Step 0's scope-first recommendation does not apply to a row the user named | A routed row outside the release, named by the user, got a "start the round" recommendation against the rule; the user chose to go ahead (finding 11) |
+| "Do this task here" on a start card: ask once, then start | The coordinator improvised the same answer twice (11/25, 11/27) (finding 12) |

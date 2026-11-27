@@ -3,6 +3,7 @@
 
   measure_ready.py check NOTE [--config CONFIG] [--no-fingerprint]
   measure_ready.py worktree-hash WORKTREE
+  measure_ready.py brief BRIEF
   measure_ready.py overlap --row LABEL WORKTREE [OWNED ...] [--row ...] [--stack A,B] [--ignore GLOB]
                            [--config CONFIG]
 
@@ -38,13 +39,22 @@ overlap lists the files each running row has changed (git status: changed, added
 both ways, untracked) and compares them with the files the row owns and with every other row, so a
 row whose file set grew mid-run is caught at the next wake, not at landing (SKILL.md step 4a):
   files        INFO per row: how many files it changed, and which
-  outside      FAIL names each changed file the row was not given (OWNED entries may be globs);
+  outside      FAIL names each changed file the row was not given (OWNED entries may be globs,
+               or folders ending in "/", which cover everything under them);
                SKIP for a row given with no OWNED list. A stacked partner's files and the config's
                single_writer_files count as given
   shared       FAIL names each file changed in two rows, unless the pair was passed as --stack or
                the file is in single_writer_files (then INFO); PASS when no file is in two rows
---ignore leaves out files the worktree setup adds (e.g. ".claude/*"). Exit 1 on any FAIL, 3 when
-nothing was measured.
+--ignore leaves out files the worktree setup adds (e.g. ".claude/*", or the folder form ".claude/").
+Exit 1 on any FAIL, 3 when nothing was measured.
+
+brief checks a brief before it is started or put on a card (SKILL.md step 3), so a brief copied
+from an earlier one cannot miss a line the template gained since:
+  required     FAIL names each line of references/brief.md's fixed text (BRIEF_REQUIRED below) that
+               the brief lacks; whitespace and line breaks are ignored
+  placeholder  FAIL names each one-line template field ("<short name>", "<commit>") left unfilled
+Exit 1 on any FAIL. Before 11/27/2026, 11 of 12 successor briefs copied from older briefs lacked the
+READY-by-SendMessage paragraph.
 
 Every git call here is read-only: git runs with --no-optional-locks, so even git status does not
 refresh a side session's index.
@@ -71,6 +81,28 @@ LIST_LINE = re.compile(rf"^\s*({HEX64})\s+\*?(\S.*?)\s*$")
 # head=..."); both are read. Before 11/26/2026 the whole line was skipped as "no fingerprint line".
 WT_FP = re.compile(rf"Worktree fingerprint:\**\s*`?(?:worktree-hash\s+)?({HEX64})")
 FINGERPRINT = re.compile(r"\*\*Fingerprint[^`\n]*`([^`]+)`")
+
+# Fixed text every brief carries, whatever its mode, tier or kind. A test checks each is in
+# references/brief.md, so the template and this list cannot drift apart.
+BRIEF_REQUIRED = [
+    "If a message says you are stood down, stop",
+    "take your baseline: one get_usage reading of your own context",
+    'write the note with "handoff: context"',
+    "If your context is compacted, do the same at once",
+    "Do not edit any other file.",
+    "send the coordinator one line naming the file and why before editing it",
+    "Run every build or test command through the build slot, never directly",
+    "Keep build and test output out of your context",
+    "Also never edit any ledger or review log",
+    'put the hash in the note\'s "Worktree fingerprint" line',
+    "send your coordinator the note's path in one line with SendMessage, by its id",
+    "Do not rely on your turn ending to tell it",
+]
+PLACEHOLDER = re.compile(r"<[^<>\n]{1,80}>")
+# Fields the side session fills, or that stay literal in the batch paragraph's per-row commands.
+SIDE_SESSION_FIELDS = {"<your command>", "<your worktree>", "<row>"}
+BRIEF_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
+                              "references", "brief.md")
 
 results = []
 
@@ -329,7 +361,15 @@ def info_slots(config_path):
 
 
 def matches(path, patterns):
-    return any(fnmatch.fnmatchcase(path, p) for p in patterns)
+    """A pattern ending in "/" is a folder: it matches every path under it. Anything else is a
+    glob. Before 11/27/2026 "Sources/Module/" and "--ignore .claude/" matched nothing, so a row
+    that owned a new folder got a false FAIL outside."""
+    for p in patterns:
+        if p.endswith("/") and path.startswith(p):
+            return True
+        if fnmatch.fnmatchcase(path, p):
+            return True
+    return False
 
 
 def overlap(a):
@@ -406,6 +446,45 @@ def overlap(a):
     return 0
 
 
+def squash(text):
+    return " ".join(text.split())
+
+
+def template_block(path=BRIEF_TEMPLATE):
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r"```text\n(.*?)\n```", text, re.S)
+    return m.group(1) if m else ""
+
+
+def brief(a):
+    with open(a.brief, encoding="utf-8") as f:
+        text = f.read()
+    flat = squash(text)
+    missing = [line for line in BRIEF_REQUIRED if squash(line) not in flat]
+    if missing:
+        report("FAIL", "required", f"{len(missing)} template line(s) missing; rebuild the brief from "
+               "references/brief.md: " + " | ".join(missing))
+    else:
+        report("PASS", "required", f"all {len(BRIEF_REQUIRED)} template lines present")
+    try:
+        block = template_block()
+        problem = "" if block else "it has no ```text block"
+    except OSError as e:
+        block, problem = "", str(e)
+    fields = set(PLACEHOLDER.findall(block)) - SIDE_SESSION_FIELDS
+    left = sorted(f for f in fields if f in text)
+    if problem:
+        report("FAIL", "placeholder", f"cannot compare with the template {BRIEF_TEMPLATE}: {problem}")
+    elif left:
+        report("FAIL", "placeholder", "unfilled template field(s): " + ", ".join(left))
+    else:
+        report("PASS", "placeholder", "no template field left unfilled")
+    fails, passes = results.count("FAIL"), results.count("PASS")
+    print(f"---- {fails} failed, {passes} passed, {results.count('SKIP')} skipped")
+    return 1 if fails else 0
+
+
 def check(a):
     with open(a.note, encoding="utf-8") as f:
         text = f.read()
@@ -437,18 +516,23 @@ def main():
     c.add_argument("--no-fingerprint", action="store_true")
     w = sub.add_parser("worktree-hash")
     w.add_argument("worktree")
+    b = sub.add_parser("brief")
+    b.add_argument("brief")
     o = sub.add_parser("overlap")
     o.add_argument("--row", action="append", nargs="+", required=True, metavar="ITEM",
                    help="LABEL WORKTREE [OWNED ...]: one per running row; OWNED are repo-relative "
-                        "paths or globs")
+                        "paths, globs, or folders ending in /")
     o.add_argument("--stack", action="append", default=[], metavar="A,B",
                    help="two rows stacked on purpose (step 2.3); files they share are expected")
     o.add_argument("--ignore", action="append", default=[], metavar="GLOB",
-                   help="leave out matching paths, e.g. files the worktree setup adds")
+                   help="leave out matching paths, e.g. files the worktree setup adds: "
+                        "\".claude/*\" or the folder \".claude/\"")
     o.add_argument("--config")
     a = p.parse_args()
     if a.cmd == "overlap":
         return overlap(a)
+    if a.cmd == "brief":
+        return brief(a)
     if a.cmd == "worktree-hash":
         got, n, head = worktree_hash(a.worktree)
         print(f"worktree-hash {got} files={n} head={head}")

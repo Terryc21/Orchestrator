@@ -557,6 +557,24 @@ class OverlapTests(unittest.TestCase):
         self.assertIn("FAIL shared: 5a and 5b both changed: s.txt", r.stdout)
         self.assertNotIn(".claude", r.stdout)
 
+    def test_a_folder_entry_ending_in_slash_covers_everything_under_it(self):
+        # 11/27/2026 revisit finding 6: "Sources/Module/" and "--ignore .claude/" matched nothing.
+        a = self.repo("a")
+        (a / "Mod" / "Sub").mkdir(parents=True)
+        (a / "Mod" / "One.swift").write_text("1\n")
+        (a / "Mod" / "Sub" / "Two.swift").write_text("2\n")
+        (a / "Modern.swift").write_text("not under Mod/\n")
+        (a / ".claude").mkdir()
+        (a / ".claude" / "link").write_text("setup\n")
+        r = self.overlap("--row", "5a", str(a), "Mod/", "--ignore", ".claude/")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL outside: 5a changed 1 file(s) it was not given: Modern.swift", r.stdout)
+        self.assertNotIn(".claude", r.stdout)
+        (a / "Modern.swift").unlink()
+        r = self.overlap("--row", "5a", str(a), "Mod/", "--ignore", ".claude/")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PASS outside: 5a", r.stdout)
+
     def test_missing_worktree_is_a_fail_not_a_crash(self):
         r = self.overlap("--row", "5a", str(self.dir / "gone"), "a.txt")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
@@ -585,6 +603,75 @@ class OverlapTests(unittest.TestCase):
         self.assertIn("measure_ready.py overlap", skill)
         self.assertIn("File watch", skill)
         self.assertIn("before editing it", brief)
+
+
+def load_measure():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("measure_ready", MEASURE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class BriefTests(unittest.TestCase):
+    """measure_ready.py brief: a brief copied from an older brief cannot miss a template line
+    (11/27/2026 revisit finding 1)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.m = load_measure()
+        block = self.m.template_block()
+        fields = set(self.m.PLACEHOLDER.findall(block)) - self.m.SIDE_SESSION_FIELDS
+        for f in fields:
+            block = block.replace(f, "filled")
+        self.filled = block
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_brief(self, text):
+        path = self.dir / "brief.txt"
+        path.write_text(text)
+        return subprocess.run([PY, "-I", str(MEASURE), "brief", str(path)],
+                              capture_output=True, text=True, timeout=60)
+
+    def test_every_required_line_is_in_the_template(self):
+        flat = self.m.squash(self.m.template_block())
+        self.assertTrue(flat)
+        for line in self.m.BRIEF_REQUIRED:
+            self.assertIn(self.m.squash(line), flat, line)
+
+    def test_a_brief_built_from_the_template_passes(self):
+        r = self.run_brief(self.filled)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PASS required", r.stdout)
+        self.assertIn("PASS placeholder", r.stdout)
+
+    def test_a_reflowed_brief_still_passes(self):
+        r = self.run_brief(self.filled.replace(" ", "\n"))
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_a_brief_missing_the_sendmessage_paragraph_fails_by_line(self):
+        cut = self.filled.split("Then send your coordinator")[0]
+        r = self.run_brief(cut)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL required", r.stdout)
+        self.assertIn("by its id", r.stdout)
+        self.assertIn("Do not rely on your turn ending", r.stdout)
+
+    def test_an_unfilled_field_fails_by_name(self):
+        r = self.run_brief(self.filled + "\nBase: <commit>\n")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL placeholder: unfilled template field(s): <commit>", r.stdout)
+
+    def test_side_session_fields_may_stay(self):
+        r = self.run_brief(self.filled + "\n<your command> <your worktree> <row>\n")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_skill_md_runs_the_check_before_a_start(self):
+        skill = (SKILL_DIR / "SKILL.md").read_text()
+        self.assertIn("measure_ready.py\" brief", skill)
 
 
 class GateTests(unittest.TestCase):

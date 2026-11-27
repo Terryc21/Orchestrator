@@ -58,10 +58,10 @@ string run by a shell, quoting and all). A default applies when the field is mis
 | `limits.stall_minutes` | number | optional | 60 | step 4a | No activity for this long means hung | Default |
 | `limits.max_attempts_per_row` | number | optional | 2 | step 4a | Sessions per row, the first included | Default |
 | `limits.max_corrected_notes` | number | optional | 2 | steps 4a, 5 | Corrections a READY note may get | Default |
-| `limits.max_sessions_per_run` | number | optional | 8 | step 4a | Side sessions per run, successors included | Default |
+| `limits.max_sessions_per_run` | number | optional | 8 | step 4a | Side sessions per run, successors included. Reaching it stops starts and asks the user whether to continue, and to what new limit | Default |
 | `limits.max_running_sessions` | number | optional | 3 | steps 3, 4a | Side sessions working at once, of every kind (build, design, read-only, successors); the rest queue | Default |
 | `limits.max_rows_per_batch` | number | optional | 3 | steps 2, 3 | Most small ordinary rows one side session may work in turn (step 2.6); 1 turns batching off | Default |
-| `limits.max_run_hours` | number | optional | 10 | step 4a | Run length before new starts stop | Default |
+| `limits.max_run_hours` | number | optional | 10 | step 4a | Run length before new starts stop; reaching it asks the user whether to continue, and to what new limit | Default |
 | `limits.pace_margin_pct` | number | optional | 10 | step 4a | Points by which the week's plan usage may run ahead of the week's elapsed share before new starts pause | Default |
 | `limits.stop_starting_at_plan_pct` | number | optional | 90 | step 4a | Plan usage that stops new starts (the backstop behind the pace check) | Default |
 | `limits.stop_at_pressure_level` | number | optional | 4 | step 4a | Memory pressure that pauses new rows | Default |

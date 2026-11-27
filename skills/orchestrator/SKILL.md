@@ -131,6 +131,7 @@ cannot start side sessions. Some tools may be listed as deferred: load them firs
 | `get_usage` | Context figures for the successor trigger, the weekly pace check and the plan-usage run limit (steps 4a, 8) | Successor trigger, pace check and plan limit off; say so in step 0 and in each READY note |
 | `ListAgents` | Extra ownership check (step 1) | Rely on `list_sessions` |
 | `get_session` (`"self"`) | This session's own id and the id of the session that started it (step 0a; the resume exception at the top) | Id from the first side session's `startedBy`; a successor whose predecessor recorded "unknown" stops for the typed command |
+| `discard_kept_worktree` | Removing a kept worktree after the user approved archiving its session (step 8) | Name the worktree and its size in the report; the user removes it |
 | `Artifact` (or the project's board tool) | Board refresh (step 6.3) | Skip the refresh; morning-file line saying the board is stale |
 
 ### Check before step 0
@@ -160,6 +161,12 @@ when the user approved the start earlier in the same turn or left a standing per
   row's READY note was recorded, or its row left the run); until then list the row as queued, with
   the row it waits behind (away mode: in the morning file). A successor's card replaces the session
   it succeeds and is proposed as before.
+- **A card that depends on a landing waits for it.** A row or successor whose base must include work
+  not yet landed gets its card only once that landing is re-measured on the remote (step 6); until
+  then list it as "waits on <row>'s landing". The brief keeps its own base check.
+- **"Do this task here" on a start card.** This session never builds, so it cannot take the row. Say
+  so in one line and ask once: "Start <row> as a side session now?" On yes, start it from the same
+  brief: the user started this turn, so the start works.
 - **Step 0 in away mode says so** in one line, with the rows likely to need a successor overnight (a
   long build, a round expected to run past its hand-off point, step 8), so the user can shorten
   the queue or accept that those rows wait for the morning.
@@ -174,7 +181,7 @@ One pattern, two modes. Everything not in this table is identical in both.
 | | **present** | **away** |
 |---|---|---|
 | Chosen when | The user is here (default) | The user says they are leaving: "while I'm away", "overnight", "while I sleep" |
-| Decisions | Asked as they arise, recommendation first: one card per decision that gates a start or a send; only independent, low-stakes questions share a card (up to four). See "When a card is lost" | Never asked. Each goes into the morning file (`references/morning-file.md`) |
+| Decisions | Asked as they arise, recommendation first: one card per decision that gates a start or a send; only independent, low-stakes questions share a card (up to four). While side sessions run, only starts and sends are cards. See "When a card is lost" and "While side sessions run, a card stops the run" | Never asked. Each goes into the morning file (`references/morning-file.md`) |
 | Which rows start | Rows the user names or approves now | Only rows already approved before the user left, under the standing permission; after the user leaves, each start is a card for the morning ("Starts the app refuses") |
 | A row needing a decision first | Ask, then start it | Do not start it; morning-file line |
 | A side session blocked on a question | Answer it if the answer is already decided; else ask the user here as a card and relay the answer word for word | Answer only from decisions already made; else the side session records it in its READY note and stops at a still point |
@@ -243,6 +250,13 @@ asked lives only on a card:
 
 *Why:* one typed message cancels every question on an open card.
 
+**While side sessions run, a card stops the run.** An open card holds this session's turn: READY
+notes, side sessions' messages and the step 4a timer all wait until it is answered. So while any
+side session is running, only a start or a send is asked as a card. Every other question goes in
+text, under "Still waiting for your answer" with its options and recommendation, and in the turn's
+closing box, which does not block. *Why:* a card open for about 7 hours held a READY note and every
+timer check behind it (11/26/2026). Evidence: `references/history.md`.
+
 ## The run
 
 ### 0. Confirm before starting anything
@@ -274,7 +288,9 @@ Also in that message:
     (recommend r1 with a checkpoint);
   - its release scope: read the row's target release from the ledger now, and ask "Does
     <feature> ship in <release>?" Out or undecided: recommend deciding the scope first and not
-    starting the row. Record the target as read; step 7 checks it again before each send.
+    starting the row, unless the user named the row for this run: then the card states its target
+    and recommends going ahead, since naming it was the user's scope call. Record the target as
+    read; step 7 checks it again before each send.
 
 **Where rows come from**, in this order, and only proposed until the user approves:
 1. The rows the user names.
@@ -298,10 +314,12 @@ point. It is what a successor coordinator reads instead of this session's memory
 - this session's title and id; the notes folder new briefs name (for `notes_dir: "app"`, the full
   path from this session's instructions, written out); the config path and its SHA-256; the mode;
   the bundle commit this session read the skill at; this session's takeover baseline and the point
-  it hands off at (step 8, "The same check for this session");
+  it hands off at (step 8, "The same check for this session"), and a "Context readings" table of
+  its own readings (time, tokens, since baseline);
 - one line per side session: row, title, id, worktree, the files it owns (step 2.2, plus any granted
-  since: step 4), any row it is stacked with, the notes folder its brief names, its latest note's
-  path, and its state (running, waiting on a card, stood down, finished);
+  since: step 4), any row it is stacked with, the notes folder its brief names, its brief's path,
+  its latest note's path, the row's carry-forward file if it is worked in chunks (step 8), and its
+  state (running, waiting on a card, stood down, finished);
 - every card this session proposed: task id, row, and "superseded: do not click" once it no longer
   applies;
 - each earlier coordinator of this run, with any of its cards still showing.
@@ -395,7 +413,15 @@ For each candidate row:
 
 `start_session`, context fresh, its own worktree, the model from step 2, a title from the config's
 `session_title_pattern`, and the brief from `references/brief.md` filled in. An approved batch (step
-2.6) is one side session with the brief's batch block. Report each start in one line. Start nothing past the run limits, the running-session cap or the weekly pace check in step 4a.
+2.6) is one side session with the brief's batch block. Report each start in one line. Start nothing
+past the run limits, the running-session cap or the weekly pace check in step 4a.
+
+**Every brief from the template, then checked.** Build each brief, a successor's included, from
+`references/brief.md`, never by copying an earlier brief: carry over only the row's own blocks (row,
+files, base, what to read first, open items). Write it to `<notes folder>/<short name>-BRIEF.md` and
+run `python3 -I "<skill dir>/scripts/measure_ready.py" brief <that file>` before its start or card.
+A FAIL means rebuild it from the template; never patch the named lines in. *Why:* 11 of 12 briefs in
+the 11/26-27/2026 run were copied from older ones and lacked a line the template had gained.
 
 **Cap on running side sessions.** At most `limits.max_running_sessions` (default 3) side sessions
 work at once, of every kind: build, design and read-only rows and successors. A batch counts as one
@@ -467,8 +493,10 @@ morning file's "Stalled or failed" section in away mode.
 
 **The timer.** While any side session is running, keep one wake-up pending: a background command
 the harness re-invokes you from when it exits (for example, a background shell command that waits
-`check_interval_minutes`, default 30, and exits). Each time it fires, run the checks below, then
-start the next timer. Stop the timer when no side session is running.
+`check_interval_minutes`, default 30, and exits). Each time it fires, run the checks below and
+this session's own context reading (step 8), then start the next timer. Stop the timer when no side
+session is running. The timer cannot act while a card is open ("While side sessions run, a card
+stops the run").
 
 **Load watch, at each firing.** Run `scripts/machine_gate.py report` with `--disk` for each path in
 `builds.watch_disks`, and act on what it measures:
@@ -484,7 +512,8 @@ start the next timer. Stop the timer when no side session is running.
 **File watch, at each firing.** Run
 `python3 -I "<skill dir>/scripts/measure_ready.py" overlap --config <config>` with one
 `--row <short name> <worktree> <its files, from the run-state file>` per running side session, one
-`--stack A,B` per stacked pair, and `--ignore` for files the config's `worktree_setup` adds. It
+`--stack A,B` per stacked pair, and `--ignore` for files the config's `worktree_setup` adds. An
+owned or ignored entry ending in `/` covers its whole folder (`Sources/Module/`, `.claude/`). It
 reads `git status` only and never writes a worktree or its index. Act on what it reports:
 - FAIL `outside`: a row changed a file it was not given. Ask it by id, in one line, which file and
   why. If no other row owns or changed the file, grant it as step 4 does; otherwise as below.
@@ -515,8 +544,12 @@ notes folder:
 3. Every stall, nudge and successor gets one morning-file line in away mode (present: one line in
    chat), with the evidence.
 
-**Run limits.** Stop starting new rows, finish recording what has arrived, and say so in the
-morning file when any of these is reached:
+**Run limits.** When any of these is reached, start nothing more (successors and approved rows
+included), finish recording what has arrived, and say so at once: present mode, one card naming the
+limit and its reading, "Continue to <new limit>?"; away mode, a line in the morning file's section 1.
+Starts resume only on the user's word, which sets the new limit for this run; record it in the
+run-state file. *Why:* a run went to 11 sessions and 26 hours against 8 and 10 without a word
+(11/26-27/2026). The limits:
 - `max_sessions_per_run` side sessions started, successors included (default 8);
 - `max_run_hours` since step 0 (default 10);
 - the account's plan usage at `stop_starting_at_plan_pct` (default 90), read with `get_usage`
@@ -641,9 +674,17 @@ archive it, after the checks below.
 A session can hold something the user wants later (a link, a terminal command, a passage), and a
 transcript is not kept forever.
 
-**Successors.** Start one only at a still point (carry-on's step 0), from a brief that carries the
-row's READY note and open items (and, for a review round, the reviewer's response). In a turn the
-user did not start, the start is a card ("Starts the app refuses").
+**Successors.** Start one only at a still point (carry-on's step 0), from a brief built from the
+template (step 3) that carries the row's last READY note and open items (and, for a review round,
+the reviewer's response). In a turn the user did not start, the start is a card ("Starts the app
+refuses").
+
+**A row worked in chunks keeps one carry-forward file.** For a row split into chunks across a chain
+of successors, keep `<notes folder>/<row id>-CARRY.md`. After each chunk's landing is recorded (step 6),
+update it: what landed (chunk, commit), the open items and decisions still live, and what a later
+chunk must know; drop what is settled. A successor's brief has it read that file and the last READY
+note, not every earlier note. *Why:* successors that read every earlier note took over at 306,754
+rising to 463,051 tokens across five chunks, halving the work each could do (11/26-27/2026).
 
 **Stand the old session down first.** A message queued to a stopped session wakes it, and it can
 resume the row while its successor is briefed on the same worktree. Before starting (or proposing)
@@ -686,7 +727,8 @@ holds:
 **Mid-row handoff.** The brief has each side session check itself too, since a long row may never
 reach a round boundary: past its hand-off point at a still point, it finishes the current step and
 writes its READY note rather than starting a new phase; past `successor_hard_ceiling_tokens` mid-row,
-it finishes the current step, writes the note with "handoff: context", and stops. Such a note goes
+or after a compaction, it finishes the current step, writes the note with "handoff: context", and
+stops. Such a note goes
 through step 5 as usual; record only what it proves (the row is not done), then start a successor
 from it. A context handoff is not a failed attempt: it does not count against
 `max_attempts_per_row`, though the successor counts toward `max_sessions_per_run`.
@@ -704,8 +746,11 @@ session.
 
 **The same check for this session.** Take your baseline as above (a resuming coordinator, once it
 has read its first message, this file and the predecessor's run-state file; a fresh one, once step 0's
-reads are done) and write it in the run-state file. At each still point between READY notes, measure
-your own context with `get_usage`. Past baseline + `coordinator_successor_after_takeover_tokens` (or
+reads are done) and write it in the run-state file. Measure your own context with `get_usage` at
+every timer firing (step 4a), every recorded READY note (step 6) and every still point, and add each
+reading to the run-state file's "Context readings" table. *Why:* a coordinator that measured only at still
+points ran past its hand-off point and its ceiling and was compacted (11/26/2026). Evidence:
+`references/history.md`. Past baseline + `coordinator_successor_after_takeover_tokens` (or
 `coordinator_successor_hard_ceiling_tokens`, if that comes first), or after a compaction, bring the
 run-state file up to date, hand off through carry-on and tell the user which session to talk to.
 Name the run-state file's full path in the carry-on block, and open the successor's brief (its first
@@ -726,8 +771,13 @@ for every one of its rows and worktrees):
 **Then run carry-on's archive checks on it** (carry-on's section "When a handed-off session is
 archived": uncommitted work, still in use, open questions, linked sessions). For "still in use",
 measure from its READY note's file stamp instead of a handoff block's time.
+- **Before recommending removal of anything** (a worktree, a scratch folder, build output), search
+  the live briefs and the run-state file for its path. A hit holds it, naming the brief.
 - **Safe:** recommend archiving it, by title, with the checks that passed and what it made or
-  found that the user might want first (links, commands, paths). For a batch, name each worktree
+  found that the user might want first (links, commands, paths). Name its worktree and size too:
+  archiving keeps a worktree that holds untracked files. The user's approval naming the session
+  covers removing it: after archiving, re-measure check 3 and the path search above, then run
+  `discard_kept_worktree` and report both in one line; a check that fails holds the worktree. For a batch, name each worktree
   it made beyond its own, and each branch it created: archiving removes only the session's own
   worktree, so the recommendation asks to remove the others too, each only once its row has landed
   or its work is saved outside it. Present mode: one button per

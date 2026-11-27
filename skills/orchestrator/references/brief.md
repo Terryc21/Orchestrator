@@ -3,6 +3,11 @@
 Fill in every `<field>`. A brief that cannot fill a field is not ready: resolve the field first
 (present mode: ask; away mode: do not start the row, write a morning-file line).
 
+Build every brief from this template, a successor's included, never from an earlier brief (SKILL.md
+step 3). Write it to `<notes folder>/<short name>-BRIEF.md` and run `measure_ready.py brief` on it
+before its start or card; a FAIL means rebuild it here. The check knows this template's fixed lines,
+so a line added here also goes into the script's `BRIEF_REQUIRED` list (a test keeps them in step).
+
 ```text
 Row <row id>: <one sentence: what done looks like>.
 
@@ -56,7 +61,10 @@ baseline + <successor_after_takeover_tokens> tokens, or <successor_hard_ceiling_
 if that comes first. Past the hand-off point, finish the current step and write your READY note
 rather than starting a new phase. Past <successor_hard_ceiling_tokens> tokens mid-row, finish the
 current step, write the note with "handoff: context" on its Context line and where you stopped in
-Notes for the coordinator, and stop: a successor carries on from your note.
+Notes for the coordinator, and stop: a successor carries on from your note. If your context is
+compacted, do the same at once: finish the current step, write the note with "handoff: context"
+and "compacted since the brief: yes" on its Context line, and stop; your baseline no longer
+measures this session.
 
 Base: <commit> (the remote's main branch, measured <MM/DD/YYYY HH:MM>). <Stacked on: <patches, each
 with its SHA-256, in landing order> | Not stacked.>
@@ -68,7 +76,9 @@ send the coordinator one line naming the file and why before editing it, and wai
 says to stop, stop at a still point. The coordinator also compares your worktree with your list
 at each check.
 
-Read first: <the row's ledger entry, its design file with SHA-256 to check, prior READY notes>.
+Read first: <the row's ledger entry, its design file with SHA-256 to check; for a successor, the
+row's last READY note and, for a row worked in chunks, its carry-forward file
+<notes folder>/<row id>-CARRY.md instead of every earlier note>.
 
 <Only for a batch the user approved (SKILL.md step 2.6): "You have <n> rows, in this order:
 <for each: row id, one sentence on what done looks like, the files you own for it, what to read

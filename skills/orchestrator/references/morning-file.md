@@ -24,7 +24,8 @@ line also becomes a card in the coordinator's session (SKILL.md, "How questions 
 Every card showing for a start the app refused overnight ("Starts the app refuses"): successors, and
 queued rows that got a card once the caps had room. One line each with the card's session title, its
 row, why it waits, and what clicking it starts. A queued row with no card yet goes under "Rows not
-started", with the row it waits behind. Then every
+started", with the row it waits behind; so does a row or successor whose card waits on a landing
+not yet re-measured ("waits on <row>'s landing"). Then every
 card still showing that must not be clicked (superseded, or a predecessor's not yet withdrawn), with
 the reason. "None" when there are none.
 
@@ -34,6 +35,9 @@ Likelihood written level first, as in the READY notes (`references/likelihood.md
 
 | # | Item | Question | Likelihood | Recommended |
 |---|---|---|---|---|
+
+A run limit reached overnight is a decision here (SKILL.md step 4a, "Run limits"): which limit, its
+reading and when it was reached, "Continue to <new limit>?", and the rows waiting on it.
 
 ## 2. Reviewer sends, in this order
 
@@ -70,7 +74,10 @@ you. A hung session is listed here and never stopped by the coordinator.
 Nothing was archived overnight; each line below waits on your approval by name.
 
 - **Recommended to archive:** each by title, with the four "finished" checks and carry-on's checks
-  that passed, and anything it made or found you might want first (links, commands, paths).
-- **Held:** each by title, with every failing check and what would clear it.
+  that passed, and anything it made or found you might want first (links, commands, paths). Name
+  its worktree and size: approving the session also approves removing that worktree once it is
+  re-checked.
+- **Held:** each by title, with every failing check and what would clear it, including a path a
+  live brief still names.
 - **Kept on purpose:** each by title, with the row work still waiting on it (a review round, landing).
 ```

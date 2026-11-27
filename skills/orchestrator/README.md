@@ -113,7 +113,7 @@ decision for you, and never ends a process it did not start.
 | `config.example.json` | A filled-in config |
 | `scripts/build_slot.py` | Runs a build only when a slot is free and the machine gate passes; stops it under critical memory pressure |
 | `scripts/machine_gate.py` | Checks memory pressure, CPU, disk space and competing processes before a build |
-| `scripts/measure_ready.py` | Re-measures what a side session's report claims, and fingerprints its worktree |
+| `scripts/measure_ready.py` | Re-measures what a side session's report claims, fingerprints its worktree, checks running rows' file sets, and checks a brief against the template before it starts |
 | `hooks/suggest_orchestrator.py` | Suggests typing `/orchestrator` when a prompt describes this pattern |
 
 ## Tests

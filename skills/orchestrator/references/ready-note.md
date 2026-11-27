@@ -48,8 +48,8 @@ and what was left on disk (simulators, build folders) and why.
 **Context:** baseline <tokens> (your first `get_usage` reading after the brief's opening reads,
 before your first change); now <tokens> of <window> (measured just before writing this note), so
 <tokens> since baseline; compacted since the brief: <yes | no>; handoff: <context | none>. Write
-"handoff: context" when you stopped mid-row past the brief's hard ceiling, and say where you
-stopped in Notes for the coordinator. If the tool is missing or unavailable, write "unmeasured"
+"handoff: context" when you stopped mid-row past the brief's hard ceiling or after a compaction,
+and say where you stopped in Notes for the coordinator. If the tool is missing or unavailable, write "unmeasured"
 and why. The coordinator uses this to decide whether your next round goes to you or a successor.
 
 ## Negative controls
