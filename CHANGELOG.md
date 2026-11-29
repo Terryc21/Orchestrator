@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A lost timer is noticed** (11/29/2026, seen in a live run). Each timer records its process id in
+  the notes folder, and every coordinator turn starts by checking it is alive. If it is gone (a
+  restart ends background commands without a word), the coordinator records "timer lost",
+  re-measures every running side session, nudges any whose run ended without a result, and starts a
+  new timer. Briefs tell side sessions to check their own background runs at the start of each turn.
+  Before: a restart dropped the timer and a side session's test run, and the run sat for about an
+  hour until the user asked. After: the next turn finds the loss and resumes.
+
 - **One coordinator after a hand-off** (11/29/2026, seen in a live run). After writing its
   HANDOFF block, a coordinator acts on nothing new: before any later event it checks
   `list_sessions` for a successor it parented, and stands down if one exists. A successor, once its

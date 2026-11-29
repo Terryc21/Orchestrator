@@ -503,6 +503,16 @@ this session's own context reading (step 8), then start the next timer. Stop the
 session is running. The timer cannot act while a card is open ("While side sessions run, a card
 stops the run").
 
+**Check the timer at the start of every turn.** A restart of the app or of this session ends
+background commands without a word, so the timer can be gone while side sessions still run. Start
+each timer so that it first writes its own process id to `<notes folder>/<short name>-timer.pid`,
+and at the start of every turn while a side session is running, check it with `kill -0 $(cat …)`.
+If it is gone: write the time and "timer lost" in the run-state file, re-measure every running side
+session at once (its last activity, its notes, `build_slot.py status`, its processes), send one line
+to each whose background run or monitor ended without a result, and start a new timer. *Why:* on
+11/29/2026 a restart dropped a coordinator's timer and a side session's test run, and nothing
+resumed for about an hour, until the user asked for status (`references/history.md`).
+
 **Load watch, at each firing.** Run `scripts/machine_gate.py report` with `--disk` for each path in
 `builds.watch_disks`, and act on what it measures:
 - Memory pressure at `stop_at_pressure_level` (default 4, critical), or a watched disk past the

@@ -110,6 +110,15 @@ is a step above, listed here with its evidence.
 | A row's file set is checked again at each wake, not only when rows are chosen (11/23/2026) | One side session edited a test outside its files (11/21) and another added a file its brief allowed (11/21); neither collided, but only the side sessions themselves checked, and step 5 compared a worktree with its own note, not with its brief |
 | The coordinator offers the sibling scan when a fix becomes final (11/22/2026) | Three fixes landed and no session offered bug-echo: the side sessions could not ask, and no step owned it. The user had to ask; the scan then found 2 bugs and about 40 watch sites |
 
+## A restart drops the timer (11/29/2026)
+
+*Why:* in a run on 11/29/2026, the app's sessions restarted at midday. The coordinator's 30-minute
+timer was gone, a side session's iOS test run was interrupted, and the side session waited idle once
+its own monitor expired. Nothing noticed for about an hour, until the user asked for status. The
+timer rule assumed a background command always fires. Now every turn starts by checking that the
+timer's process is alive, and a lost timer means re-measuring every running side session before
+starting a new one; briefs tell side sessions the same about their own background runs.
+
 ## Two coordinators after a card-started hand-off (11/29/2026)
 
 *Why:* in a run on 11/29/2026, a coordinator wrote its HANDOFF block and proposed its successor as a

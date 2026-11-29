@@ -945,5 +945,23 @@ class StandDownTests(unittest.TestCase):
         self.assertIn("by id", self.skill[stand:re_point])
 
 
+
+class TimerCheckTests(unittest.TestCase):
+    """A restart drops the timer (11/29/2026): the coordinator checks it each turn."""
+
+    def test_every_turn_checks_the_timer_and_resumes_after_a_loss(self):
+        skill = (SKILL_DIR / "SKILL.md").read_text()
+        start = skill.index("**Check the timer at the start of every turn.**")
+        rule = skill[start:skill.index("\n\n", start)]
+        for must in ("-timer.pid", "kill -0", '"timer lost"', "re-measure every running side\nsession",
+                     "start a new timer"):
+            self.assertIn(must, rule, must)
+
+    def test_the_brief_tells_side_sessions_to_check_their_background_runs(self):
+        brief = (SKILL_DIR / "references" / "brief.md").read_text()
+        self.assertIn("A restart of your session ends background commands without a word", brief)
+        self.assertIn("start it again through the\nslot", brief)
+
+
 if __name__ == "__main__":
     unittest.main()

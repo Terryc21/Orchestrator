@@ -101,6 +101,10 @@ The config supplies the lock folder, slot count, wait time, gate and memory-pres
 nothing needs quoting. Start it as a background command and wait for it to exit: it may wait up to
 builds.lock_wait_minutes for a slot and then run a long build, both longer than a foreground
 command is allowed to run, and a foreground command cut off by its time limit loses the result.
+A restart of your session ends background commands without a word: at the start of each turn,
+check that every background run or monitor you are waiting on still runs (its process, or
+`build_slot.py status`). If one is gone without a result, record it and start it again through the
+slot.
 The slot runs the machine gate itself and will not start your build until it passes; record each
 "gate not passed" line and how long you waited. Exit 77 means the gate command itself is broken
 and nothing ran: record it and stop at a still point; the coordinator fixes the config. <If no gate_command: put these checks inside the
