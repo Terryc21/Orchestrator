@@ -110,6 +110,18 @@ is a step above, listed here with its evidence.
 | A row's file set is checked again at each wake, not only when rows are chosen (11/23/2026) | One side session edited a test outside its files (11/21) and another added a file its brief allowed (11/21); neither collided, but only the side sessions themselves checked, and step 5 compared a worktree with its own note, not with its brief |
 | The coordinator offers the sibling scan when a fix becomes final (11/22/2026) | Three fixes landed and no session offered bug-echo: the side sessions could not ask, and no step owned it. The user had to ask; the scan then found 2 bugs and about 40 watch sites |
 
+## Standing landing approval (11/29/2026)
+
+*Why:* in the 11/28-29/2026 Stuffolio run, 22 sync chunks took about 69 hours, and about 28 of those
+were chunks waiting for a per-landing card, mostly overnight while the user slept. The user picked
+"Land SyncCore-only chunks" as a standing approval on a card, and the coordinator could not honor
+it: the shared Never list allowed a commit only on the user's word for that specific change. Its
+offer of the approval was itself logged as a slip (Stuffolio ERROR-LOG E-522). The exception is
+bounded so it cannot widen silently: it must name the row, the phase and the paths, every landing
+re-measures the full set of conditions, any failure falls back to a card, and reviewer sends, tags,
+deploys, ledger status and flags stay outside it. The request came from "Stuffolio Orc 2f" on
+11/29/2026; the user chose to build it in the skill lane, held until their word.
+
 ## Fixes from the 11/27/2026 revisit
 
 All from the first run on bundle `257f40f` (two coordinators, 11/26 06:58 to 11/27 ~13:00);

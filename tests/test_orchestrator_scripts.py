@@ -758,6 +758,33 @@ class BriefTests(unittest.TestCase):
         r = self.run_brief(self.filled + "\n<your command> <your worktree> <row>\n")
         self.assertEqual(r.returncode, 0, r.stdout)
 
+    def shared_never_list(self):
+        skill = (SKILL_DIR / "SKILL.md").read_text()
+        start = skill.index("The shared list binds")
+        start = skill.index("\n- ", start) + 1
+        return skill[start:skill.index("\n\nCoordinator only", start)]
+
+    def test_a_brief_carrying_the_never_list_with_the_standing_landing_exception_passes(self):
+        never = self.shared_never_list()
+        self.assertIn("standing landing approval", never)
+        self.assertIn("for the coordinator only", never)
+        start = self.filled.index("Never: <copy SKILL.md's shared Never list verbatim")
+        end = self.filled.index("assigns>.", start) + len("assigns>.")
+        brief = self.filled[:start] + "Never:\n" + never + "\n" + self.filled[end:]
+        self.assertIn("standing landing approval", brief, "the Never list was not placed in the brief")
+        r = self.run_brief(brief)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_standing_landing_approval_is_bounded(self):
+        skill = (SKILL_DIR / "SKILL.md").read_text()
+        rule = skill[skill.index("**Standing landing approval (coordinator only).**"):]
+        rule = rule[:rule.index("\n\n")]
+        for must in ("in\ntheir own words", "name the row, the phase or\nchunk range, and the paths",
+                     "standing_permissions_source", "fast-forward", "quoting the approval word for word",
+                     "ask, exactly as without it", "One word from the user ends it",
+                     "never covers tags, deploys, reviewer sends, ledger\nstatus changes, feature flags"):
+            self.assertIn(must, rule, must)
+
     def test_skill_md_runs_the_check_before_a_start(self):
         skill = (SKILL_DIR / "SKILL.md").read_text()
         self.assertIn("measure_ready.py\" brief", skill)

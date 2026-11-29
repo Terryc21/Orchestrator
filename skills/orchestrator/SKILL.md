@@ -47,7 +47,9 @@ how large each one grows.
 this session and every side session; the brief copies it verbatim, and only it:
 - tag, deploy, or write secrets or remote config;
 - commit, push or merge, except on the user's own word for that specific change, quoted where it
-  is recorded (a general "go ahead" approves nothing);
+  is recorded (a general "go ahead" approves nothing). One exception, for the coordinator only: a
+  standing landing approval the user gave in their own words, naming the row, the phase and the
+  paths (step 7); the coordinator's relay quotes it, and that quote is the user's word for the landing;
 - send anything to a reviewer, or answer a send question for the user (one exception, for the
   coordinator only: step 7's send, after the user's own approval in the coordinator's session);
 - flip a feature flag;
@@ -639,6 +641,26 @@ every candidate that became final since the last one, each with its pattern, the
 side session for all of them, on the current main, excluding files in rounds still open (name them in
 its brief); a fix-mode scan is a build row like any other. A "none" candidate gets no card; list it in
 the step 8 report. Away mode: a line in the morning file's section 1, nothing started.
+
+**Standing landing approval (coordinator only).** The user may approve landings ahead of time, in
+their own words, so routine chunks land while they are away. It must name the row, the phase or
+chunk range, and the paths the chunks may change; any condition the user adds joins the defaults.
+Record the words verbatim, with the date and where they were said, in the config's
+`standing_permissions_source` file and the run-state file. A general "go ahead", or an approval
+missing any of the three, is not one: ask per landing, as before. Before relaying each landing,
+measure every condition now, in the coordinator: step 5 passed with 0 FAIL and every file hash
+matching; the worktree changes only inside the named paths; tests passed on every configured
+platform on the final bytes; negative controls ran, with each miss explained; no changed assertion
+in an existing test; no stored-model, schema or project-file change; no open decision in the note
+marked as the user's; a routed row's round, if it has one, accepted; the base re-measured on the
+remote, and the push a fast-forward. Then relay the landing quoting the approval word for word and
+listing the checks it passed, and report each landing with its commit and checks (present mode: a
+line in the reply; away mode: the morning file). Any failed check, or anything outside the named
+row, phase or paths: ask, exactly as without it. One word from the user ends it; a new phase ends
+it unless the approval named that phase. It never covers tags, deploys, reviewer sends, ledger
+status changes, feature flags or anything on the coordinator-only list. *Why:* in the 11/28-29/2026
+Stuffolio run, chunks waited about 28 of 69 hours to land, mostly overnight, and a standing approval
+the user picked could not be honored (`references/history.md`).
 
 A reviewer send is a decision of its own. List it with its recomputed fingerprint, in landing order.
 
