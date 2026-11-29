@@ -920,5 +920,30 @@ class HandOffFiguresTests(unittest.TestCase):
             self.assertEqual(found, [], f"{path.name} writes {found}; point to references/config.md")
 
 
+
+class StandDownTests(unittest.TestCase):
+    """One coordinator after a hand-off (11/29/2026: a card-started successor and its predecessor
+    both acted on one READY note for 15 minutes)."""
+
+    def setUp(self):
+        self.skill = (SKILL_DIR / "SKILL.md").read_text()
+
+    def test_predecessor_checks_for_a_successor_before_acting_after_its_handoff(self):
+        start = self.skill.index("**After the HANDOFF block is written, act on nothing new.**")
+        rule = self.skill[start:self.skill.index("\n\n", start)]
+        for must in ("`list_sessions`", "parent is this one", "created after the HANDOFF block",
+                     "Stand down at once", "send the event's\nsubstance to the successor by id"):
+            self.assertIn(must, rule, must)
+
+    def test_successor_stands_the_predecessor_down_before_re_pointing(self):
+        stand = self.skill.index("**Stand the predecessor down first.**")
+        re_point = self.skill.index("- **Re-point each inherited side session**")
+        resume = self.skill.index("**Resuming a run.**")
+        self.assertLess(resume, stand)
+        self.assertLess(stand, re_point, "the stand-down must come before re-pointing")
+        self.assertIn("before re-pointing anyone", self.skill[stand:re_point])
+        self.assertIn("by id", self.skill[stand:re_point])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -110,6 +110,18 @@ is a step above, listed here with its evidence.
 | A row's file set is checked again at each wake, not only when rows are chosen (11/23/2026) | One side session edited a test outside its files (11/21) and another added a file its brief allowed (11/21); neither collided, but only the side sessions themselves checked, and step 5 compared a worktree with its own note, not with its brief |
 | The coordinator offers the sibling scan when a fix becomes final (11/22/2026) | Three fixes landed and no session offered bug-echo: the side sessions could not ask, and no step owned it. The user had to ask; the scan then found 2 bugs and about 40 watch sites |
 
+## Two coordinators after a card-started hand-off (11/29/2026)
+
+*Why:* in a run on 11/29/2026, a coordinator wrote its HANDOFF block and proposed its successor as a
+card. The user clicked it a couple of minutes later, and the successor took over cleanly. Nothing told
+the predecessor. Its timer fired and a READY note arrived, and for about nine minutes both
+coordinators acted on it: two cards for the same landing decision (the user answered both the same
+way) and two landing relays to the side session, which landed once and ignored the second. The
+predecessor found its successor by itself, stood down and logged the slip in the user's error log.
+The fix works from both sides: the predecessor checks for a successor before acting on any event
+after its HANDOFF block, and the successor stands the predecessor down by id before re-pointing
+anyone.
+
 ## Standing landing approval (11/29/2026)
 
 *Why:* in a run on 11/28-29/2026, 22 chunks of one build row took about 69 hours, and about 28 of those

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **One coordinator after a hand-off** (11/29/2026, seen in a live run). After writing its
+  HANDOFF block, a coordinator acts on nothing new: before any later event it checks
+  `list_sessions` for a successor it parented, and stands down if one exists. A successor, once its
+  takeover checks pass, tells the predecessor by id that it is stood down, before re-pointing
+  anyone. Before: a successor started from a card while its predecessor kept acting, so the user saw
+  two cards for one decision and a side session got two landing relays. After: the predecessor
+  stops at the first event after its successor exists, and the successor tells it so.
+
 - **Standing landing approval** (11/29/2026, requested by a live coordinator during a run). The shared
   Never list gains one exception, for the coordinator only: a standing landing approval in the
   user's own words naming the row, the phase and the paths. Step 7 says how it works: recorded

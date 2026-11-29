@@ -340,6 +340,9 @@ replaces step 0 with a short form: the inherited side sessions and their state, 
 showing (which to click, which not), and what changed since the predecessor's last still point.
 The user's earlier yes covers the inherited rows and the unchanged config; new rows, a changed
 config or a change of mode still need the full step 0. Then:
+- **Stand the predecessor down first.** Once the parent and config checks pass ("Resuming from
+  files"), before re-pointing anyone, send the predecessor one line by id: "You are stood down: <title> (<id>) coordinates this run from now;
+  act on nothing more, and pass anything that reaches you to that id." Record it in the run-state file.
 - **Re-point each inherited side session** that is running or has work left: one line by id, "Your
   coordinator is now <title> (<id>); send your READY path and questions here, by SendMessage to that
   id: your turn's ending is reported to the session that started you, not to me." Clear an open
@@ -780,6 +783,17 @@ Name the run-state file's full path in the carry-on block, and open the successo
 message) with it: that is what lets the successor resume without the typed command (the exception at
 the top of this file; step 0a). Past `coordinator_successor_hard_ceiling_tokens`, start nothing new;
 hand off at the next still point.
+
+**After the HANDOFF block is written, act on nothing new.** The successor may start from a card the
+user clicks, and nothing tells this session when that happens. So before acting on any later event
+(a timer, a READY note, a message, a card answer), run `list_sessions` and look for a session whose
+parent is this one and that was created after the HANDOFF block: if one exists, it is the successor.
+Stand down at once: stop the timer, write "stood down" in the run-state file, and send the event's
+substance to the successor by id rather than acting on it. Until the successor exists, act only to
+keep the run safe (answer a stop, end a process that must end) and record what arrived for it.
+*Why:* on 11/29/2026 a successor started from its predecessor's card while a READY note arrived; both
+coordinators acted on it for 15 minutes, showing the user two cards and relaying two landings
+(`references/history.md`).
 
 **When a side session is finished.** All four hold, each measured now, not remembered (for a batch,
 for every one of its rows and worktrees):
