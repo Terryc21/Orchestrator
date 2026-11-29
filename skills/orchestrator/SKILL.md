@@ -658,8 +658,8 @@ listing the checks it passed, and report each landing with its commit and checks
 line in the reply; away mode: the morning file). Any failed check, or anything outside the named
 row, phase or paths: ask, exactly as without it. One word from the user ends it; a new phase ends
 it unless the approval named that phase. It never covers tags, deploys, reviewer sends, ledger
-status changes, feature flags or anything on the coordinator-only list. *Why:* in the 11/28-29/2026
-Stuffolio run, chunks waited about 28 of 69 hours to land, mostly overnight, and a standing approval
+status changes, feature flags or anything on the coordinator-only list. *Why:* in a run on 11/28-29/2026,
+chunks waited about 28 of 69 hours to land, mostly overnight, and a standing approval
 the user picked could not be honored (`references/history.md`).
 
 A reviewer send is a decision of its own. List it with its recomputed fingerprint, in landing order.

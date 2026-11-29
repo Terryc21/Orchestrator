@@ -112,14 +112,14 @@ is a step above, listed here with its evidence.
 
 ## Standing landing approval (11/29/2026)
 
-*Why:* in the 11/28-29/2026 Stuffolio run, 22 sync chunks took about 69 hours, and about 28 of those
+*Why:* in a run on 11/28-29/2026, 22 chunks of one build row took about 69 hours, and about 28 of those
 were chunks waiting for a per-landing card, mostly overnight while the user slept. The user picked
-"Land SyncCore-only chunks" as a standing approval on a card, and the coordinator could not honor
+"Land chunks that touch only this module" as a standing approval on a card, and the coordinator could not honor
 it: the shared Never list allowed a commit only on the user's word for that specific change. Its
-offer of the approval was itself logged as a slip (Stuffolio ERROR-LOG E-522). The exception is
+offer of the approval was itself logged as a slip (the user's error log). The exception is
 bounded so it cannot widen silently: it must name the row, the phase and the paths, every landing
 re-measures the full set of conditions, any failure falls back to a card, and reviewer sends, tags,
-deploys, ledger status and flags stay outside it. The request came from "Stuffolio Orc 2f" on
+deploys, ledger status and flags stay outside it. The request came from the run's coordinator on
 11/29/2026; the user chose to build it in the skill lane, held until their word.
 
 ## Fixes from the 11/27/2026 revisit

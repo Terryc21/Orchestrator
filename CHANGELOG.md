@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Standing landing approval** (11/29/2026, request B part 1 from "Stuffolio Orc 2f"). The shared
+- **Standing landing approval** (11/29/2026, requested by a live coordinator during a run). The shared
   Never list gains one exception, for the coordinator only: a standing landing approval in the
   user's own words naming the row, the phase and the paths. Step 7 says how it works: recorded
   verbatim in `standing_permissions_source` and the run-state file; every landing re-measures the
@@ -12,7 +12,7 @@
   sends, tags, deploys, ledger status and flags stay outside it. Part 2 (reviewer sends) waits for
   collabo's standing-send path.
 
-- **Build slots serve waiters in arrival order** (11/29/2026, seen in the Stuffolio run: a session
+- **Build slots serve waiters in arrival order** (11/29/2026, seen in a live run: a session
   that asked first waited out its 60-minute `lock_wait` while two later arrivals built ahead of it).
   `build_slot.py run` writes a locked ticket in `<lock_dir>/queue/` and may take a free slot only
   when fewer than `max_concurrent_builds` live tickets are older than its own. A ticket whose lock is
