@@ -36,7 +36,7 @@ over.
 - **Small rows can share a session.** Every new session spends a large part of its context just
   starting up. A few small rows with no shared files can be worked one after another by one side
   session, each in its own worktree with its own report, if you approve the batch.
-- **Builds take turns.** Every build or test run goes through a shared slot, behind a machine gate
+- **Builds take turns, in the order they asked.** Every build or test run goes through a shared slot, behind a machine gate
   that checks memory pressure, CPU and disk first. A build that hits critical memory pressure stops
   itself.
 - **Reports are re-measured, not trusted.** A side session ends with a READY note: file hashes, a

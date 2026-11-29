@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Build slots serve waiters in arrival order** (11/29/2026, seen in the Stuffolio run: a session
+  that asked first waited out its 60-minute `lock_wait` while two later arrivals built ahead of it).
+  `build_slot.py run` writes a locked ticket in `<lock_dir>/queue/` and may take a free slot only
+  when fewer than `max_concurrent_builds` live tickets are older than its own. A ticket whose lock is
+  free belongs to an exited waiter and is removed, so a crash never blocks the line. A failing gate
+  keeps the run's place. `status` lists the waiters in order, and each `waits.jsonl` record gains
+  `ahead_at_ask`. The brief's exit-75 paragraph now says why nothing ran, asks for the `status`
+  output, and leaves any retry to the coordinator, because a new request joins the back of the line.
+  Waiters running an older copy of the script write no ticket and can still take a slot out of turn
+  until every session uses the new bundle.
+
 - Fixes from the 11/27/2026 revisit (`skills/orchestrator/revisits/2026-11-27.md`), all twelve
   findings, each approved by the user on 11/27/2026. Behavior changes for a running coordinator:
   - **Briefs from the template, checked** (finding 1). Every brief, a successor's included, is built

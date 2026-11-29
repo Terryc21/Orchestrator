@@ -4,7 +4,7 @@
   build_slot.py run [--config CFG] [--lock-dir DIR] [--slots N] [--wait-minutes M] [--label TEXT]
                     [--gate SHELL_CMD] [--abort-at-pressure-level N [--abort-after-seconds S]
                     [--abort-grace-seconds S]] -- COMMAND [ARG...]
-  build_slot.py status [--config CFG] [--lock-dir DIR]
+  build_slot.py status [--config CFG] [--lock-dir DIR]     (slots, then waiters in turn order)
   build_slot.py waits [--config CFG] [--lock-dir DIR] [--last N]
 
 --config reads the orchestrator config's `builds` block (lock_dir, max_concurrent_builds,
@@ -18,6 +18,17 @@ exits however it exits, so a crashed holder never leaves a slot stuck. The file 
 command's process group. If this script is killed but its build keeps running, the next taker gets
 the lock, finds that process group still alive, and treats the slot as held until it ends: one
 build at a time holds even after a crash. A normal finish clears the record.
+
+Turns. Waiters are served in the order they asked. Each run writes a ticket in DIR/queue/ (its
+arrival time, pid and label) and holds an exclusive lock on it while it waits. A waiter may take a
+free slot only while fewer than N live tickets are older than its own (N = the slot count, so with
+one slot only the oldest waiter may take it). A ticket whose lock is free belongs to a waiter that
+has exited, however it exited, so it is ignored and removed: a crashed waiter never blocks the line,
+and a reused pid cannot hold one open. A waiter keeps its ticket through gate retries, so a failing
+gate does not send it to the back, and removes it when its build starts, or on timeout. Waiters
+running an older copy of this script write no ticket and can still take a free slot out of turn.
+Before 11/29/2026 the first waiter to poll after a release won, and a session that asked first
+waited its full lock_wait and got exit 75 while later arrivals built ahead of it.
 
 Gate. With a gate command, the gate runs after a slot is taken. If it fails (memory pressure, busy
 CPU, full disk, a build outside the slots), the slot is freed and the gate retried every
@@ -35,8 +46,8 @@ gate never passed in time; 76 when the build was stopped under memory pressure; 
 command is broken; 2 for usage or config errors. Nothing runs on 75, 77 or 2. A command that itself
 exits 75, 76 or 77 passes that code through; the "build_slot:" lines on stderr say which happened.
 
-Waits. Every run appends one JSON line to DIR/waits.jsonl: its label, when it asked, how long it
-waited for a slot and how long for the gate, how many gate checks failed and the last reason given,
+Waits. Every run appends one JSON line to DIR/waits.jsonl: its label, when it asked, how many
+waiters were ahead of it then, how long it waited for a slot and how long for the gate, how many gate checks failed and the last reason given,
 which slot it took, the outcome (ran, timeout, gate-broken) and the build's exit code and length.
 `waits` prints the last N records (default 20), one per line. A record that cannot be written is
 reported on stderr and never stops a build.
@@ -118,22 +129,92 @@ def try_take(path, label):
     return fd
 
 
-def acquire(lock_dir, slots, deadline, label):
+def queue_dir(lock_dir):
+    return os.path.join(lock_dir, "queue")
+
+
+def enqueue(lock_dir, label, asked):
+    """Write and lock this run's ticket. Returns (path, fd). The ticket is locked under a temporary
+    name and only then renamed into place, so no reader ever sees it unlocked and removes it."""
+    qdir = queue_dir(lock_dir)
+    os.makedirs(qdir, exist_ok=True)
+    name = f"{time.time_ns():020d}-{os.getpid()}"
+    tmp = os.path.join(qdir, name + ".tmp")
+    fd = os.open(tmp, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o644)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    os.write(fd, json.dumps({"pid": os.getpid(), "label": label, "asked": asked}).encode())
+    path = os.path.join(qdir, name + ".json")
+    os.rename(tmp, path)
+    return path, fd
+
+
+def dequeue(ticket):
+    if not ticket:
+        return
+    path, fd = ticket
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    os.close(fd)
+
+
+def live_tickets(lock_dir):
+    """Live waiters' tickets, oldest first: [(path, record)]. A ticket whose lock can be taken
+    belongs to a waiter that has exited; it is removed and left out."""
+    qdir = queue_dir(lock_dir)
+    try:
+        names = sorted(n for n in os.listdir(qdir) if n.endswith(".json"))
+    except FileNotFoundError:
+        return []
+    out = []
+    for n in names:
+        path = os.path.join(qdir, n)
+        try:
+            fd = os.open(path, os.O_RDONLY)
+        except FileNotFoundError:
+            continue
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                out.append((path, read_record(fd)))
+                continue
+            try:
+                os.remove(path)  # its waiter is gone
+            except FileNotFoundError:
+                pass
+        finally:
+            os.close(fd)
+    return out
+
+
+def ahead_of(lock_dir, ticket):
+    if not ticket:
+        return 0
+    mine = os.path.basename(ticket[0])
+    return sum(1 for path, _ in live_tickets(lock_dir) if os.path.basename(path) < mine)
+
+
+def acquire(lock_dir, slots, deadline, label, ticket=None):
     os.makedirs(lock_dir, exist_ok=True)
     waited_since = time.time()
-    announced = False
+    said_ahead = None
     while True:
-        for i in range(1, slots + 1):
-            fd = try_take(os.path.join(lock_dir, f"slot-{i}.lock"), label)
-            if fd is not None:
-                waited = time.time() - waited_since
-                say(f"took slot-{i} after waiting {int(waited)} s")
-                return fd, i, waited
+        ahead = ahead_of(lock_dir, ticket)
+        if ahead < slots:
+            for i in range(1, slots + 1):
+                fd = try_take(os.path.join(lock_dir, f"slot-{i}.lock"), label)
+                if fd is not None:
+                    waited = time.time() - waited_since
+                    say(f"took slot-{i} after waiting {int(waited)} s")
+                    return fd, i, waited
         if time.time() >= deadline:
             return None, None, time.time() - waited_since
-        if not announced:
-            say(f"all {slots} slot(s) busy; waiting up to {round(max(deadline - time.time(), 0) / 60, 1)} min")
-            announced = True
+        if ahead != said_ahead:
+            say(f"all {slots} slot(s) busy; {ahead} waiter(s) ahead of this one; waiting up to "
+                f"{round(max(deadline - time.time(), 0) / 60, 1)} min")
+            said_ahead = ahead
         time.sleep(POLL_SECONDS)
 
 
@@ -255,7 +336,8 @@ def run(args):
         return 2
     asked = time.time()
     deadline = asked + float(opts["wait_minutes"]) * 60
-    rec = {"label": args.label, "asked": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(asked)),
+    asked_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(asked))
+    rec = {"label": args.label, "asked": asked_text, "ahead_at_ask": 0,
            "slot_wait_s": 0.0, "gate_wait_s": 0.0, "gate_fails": 0, "gate_reason": "", "slot": None}
 
     def finish(outcome, **extra):
@@ -266,36 +348,42 @@ def run(args):
                if rec["gate_fails"] else ""))
         log_wait(opts["lock_dir"], rec)
 
-    while True:
-        fd, slot_no, waited = acquire(opts["lock_dir"], opts["slots"], deadline, args.label)
-        rec["slot_wait_s"] += waited
-        if fd is None:
-            say(f"no slot free (or gate not passed) within {opts['wait_minutes']} min; nothing was run")
-            finish("timeout")
-            return WAIT_TIMEOUT
-        rec["slot"] = slot_no
-        if not opts["gate"]:
-            break
-        gate_started = time.time()
-        verdict, reasons = run_gate(opts["gate"])
-        if verdict == "pass":
+    os.makedirs(opts["lock_dir"], exist_ok=True)
+    ticket = enqueue(opts["lock_dir"], args.label, asked_text)
+    try:
+        rec["ahead_at_ask"] = ahead_of(opts["lock_dir"], ticket)
+        while True:
+            fd, slot_no, waited = acquire(opts["lock_dir"], opts["slots"], deadline, args.label, ticket)
+            rec["slot_wait_s"] += waited
+            if fd is None:
+                say(f"no slot free (or gate not passed) within {opts['wait_minutes']} min; nothing was run")
+                finish("timeout")
+                return WAIT_TIMEOUT
+            rec["slot"] = slot_no
+            if not opts["gate"]:
+                break
+            gate_started = time.time()
+            verdict, reasons = run_gate(opts["gate"])
+            if verdict == "pass":
+                rec["gate_wait_s"] += time.time() - gate_started
+                break
+            release(fd)  # the ticket stays: a failing gate keeps this run's place in the line
+            if verdict == "broken":
+                rec["gate_reason"] = reasons
+                say(f"nothing was run; fix the gate command (exit {GATE_BROKEN})")
+                finish("gate-broken")
+                return GATE_BROKEN
+            rec["gate_fails"] += 1
+            rec["gate_reason"] = reasons or "no reason given"
+            if time.time() + GATE_RETRY_SECONDS >= deadline:
+                rec["gate_wait_s"] += time.time() - gate_started
+                say(f"gate still not passed near the end of {opts['wait_minutes']} min; nothing was run")
+                finish("timeout")
+                return WAIT_TIMEOUT
+            time.sleep(GATE_RETRY_SECONDS)
             rec["gate_wait_s"] += time.time() - gate_started
-            break
-        release(fd)
-        if verdict == "broken":
-            rec["gate_reason"] = reasons
-            say(f"nothing was run; fix the gate command (exit {GATE_BROKEN})")
-            finish("gate-broken")
-            return GATE_BROKEN
-        rec["gate_fails"] += 1
-        rec["gate_reason"] = reasons or "no reason given"
-        if time.time() + GATE_RETRY_SECONDS >= deadline:
-            rec["gate_wait_s"] += time.time() - gate_started
-            say(f"gate still not passed near the end of {opts['wait_minutes']} min; nothing was run")
-            finish("timeout")
-            return WAIT_TIMEOUT
-        time.sleep(GATE_RETRY_SECONDS)
-        rec["gate_wait_s"] += time.time() - gate_started
+    finally:
+        dequeue(ticket)  # the build starts now (or nothing runs): the next waiter is first
 
     child = None
 
@@ -360,6 +448,13 @@ def status(args):
                 print(f"{n[:-5]}: free")
         finally:
             os.close(fd)
+    waiting = live_tickets(lock_dir)
+    if not waiting:
+        print("waiting: none")
+    for pos, (path, t) in enumerate(waiting, 1):
+        arrived = int(os.path.basename(path).split("-")[0]) / 1e9
+        print(f"waiting {pos}: label={t.get('label') or '-'} pid={t.get('pid')} "
+              f"waited={int(time.time() - arrived)}s asked={t.get('asked')}")
     return 0
 
 

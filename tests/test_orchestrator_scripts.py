@@ -10,6 +10,7 @@ test depends on the machine's real load. The checks that matter most are the one
 real machine: one build at a time (including after a crash), a stopped build that stops all of its
 processes, and a READY note that fails when anything it claims has changed.
 """
+import fcntl
 import json
 import os
 import signal
@@ -239,6 +240,94 @@ class SlotTests(unittest.TestCase):
         r = subprocess.run(argv, env=self.env, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 77, r.stderr)
         self.assertTrue(other.is_dir(), "lock_dir from the config was not used")
+
+    # Turns (11/29/2026: a session that asked first waited out its lock_wait while later arrivals
+    # built ahead of it). The first test is the negative control's target: with the ordering
+    # removed from acquire(), a newer run takes the free slot at once and it fails.
+
+    def hold_slot(self, slot_no=1):
+        self.locks.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.locks / f"slot-{slot_no}.lock", os.O_RDWR | os.O_CREAT, 0o644)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        return fd
+
+    def older_ticket(self, locked=True):
+        """A waiter's ticket older than any real one. Locked = its waiter is alive."""
+        q = self.locks / "queue"
+        q.mkdir(parents=True, exist_ok=True)
+        path = q / f"{1:020d}-{os.getpid()}.json"
+        path.write_text(json.dumps({"pid": os.getpid(), "label": "older", "asked": "earlier"}))
+        fd = os.open(path, os.O_RDONLY)
+        if locked:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        return path, fd
+
+    def tickets(self):
+        q = self.locks / "queue"
+        return sorted(p.name for p in q.glob("*.json")) if q.is_dir() else []
+
+    def test_a_newer_run_never_takes_a_free_slot_while_an_older_waiter_waits(self):
+        path, fd = self.older_ticket()
+        marker = self.dir / "ran"
+        try:
+            r = self.slot("--label", "newer", cmd=py_cmd("import sys;open(sys.argv[1],'w')", str(marker)),
+                          wait="0.02")
+            self.assertEqual(r.returncode, 75, "a newer run took the free slot ahead of an older waiter")
+            self.assertFalse(marker.exists())
+            self.assertIn("1 waiter(s) ahead", r.stderr)
+        finally:
+            os.close(fd)
+        r = self.slot(cmd=py_cmd("import sys;open(sys.argv[1],'w')", str(marker)), wait="0.05")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(marker.exists())
+        self.assertFalse(path.exists(), "the exited waiter's ticket was not removed")
+
+    def test_a_dead_waiters_ticket_does_not_block_the_line(self):
+        path, fd = self.older_ticket(locked=False)
+        os.close(fd)
+        r = self.slot(cmd=py_cmd("pass"), wait="0.05")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(path.exists())
+        self.assertEqual(self.tickets(), [], "a ticket was left behind")
+
+    def test_three_staggered_waiters_take_one_slot_in_arrival_order(self):
+        log = self.dir / "order"
+        held = self.hold_slot()
+        procs = []
+        for label in ("A", "B", "C"):
+            procs.append(self.slot("--label", label, cmd=py_cmd(
+                "import sys,time;open(sys.argv[1],'a').write(sys.argv[2]+'\\n');time.sleep(0.3)",
+                str(log), label), wait="1", popen=True))
+            end = time.time() + 30
+            while len(self.tickets()) < len(procs) and time.time() < end:
+                time.sleep(0.02)
+            self.assertEqual(len(self.tickets()), len(procs), f"{label} never queued")
+            time.sleep(0.3)  # each waiter has made its first try before the next one arrives
+        st = subprocess.run([PY, "-I", str(SLOT), "status", "--lock-dir", str(self.locks)],
+                            capture_output=True, text=True).stdout
+        self.assertRegex(st, r"waiting 1: label=A .*\n.*waiting 2: label=B .*\n.*waiting 3: label=C ")
+        os.close(held)
+        for p in procs:
+            self.assertEqual(p.wait(timeout=60), 0, p.stderr.read())
+        self.assertEqual(log.read_text().split(), ["A", "B", "C"])
+        self.assertEqual(self.tickets(), [])
+        ahead = {r["label"]: r["ahead_at_ask"] for r in self.wait_records()}
+        self.assertEqual(ahead, {"A": 0, "B": 1, "C": 2})
+
+    def test_a_failing_gate_keeps_its_place_in_line(self):
+        flag = self.dir / "gate-passed-once"
+        gate = f"test -f '{flag}' || {{ touch '{flag}'; exit 1; }}"
+        log = self.dir / "order"
+        first = self.slot("--label", "first", "--gate", gate, cmd=py_cmd(
+            "import sys;open(sys.argv[1],'a').write('first\\n')", str(log)), wait="1", popen=True)
+        end = time.time() + 30
+        while not self.tickets() and time.time() < end:
+            time.sleep(0.02)
+        second = self.slot("--label", "second", cmd=py_cmd(
+            "import sys;open(sys.argv[1],'a').write('second\\n')", str(log)), wait="1", popen=True)
+        self.assertEqual(first.wait(timeout=60), 0, first.stderr.read())
+        self.assertEqual(second.wait(timeout=60), 0, second.stderr.read())
+        self.assertEqual(log.read_text().split(), ["first", "second"])
 
     def test_status_shows_held_and_free(self):
         p = self.slot("--label", "busy-one", cmd=py_cmd("import time;time.sleep(2)"), popen=True)

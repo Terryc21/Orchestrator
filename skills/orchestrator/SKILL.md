@@ -438,7 +438,7 @@ gets its card only when there is room ("Starts the app refuses").
   `scripts/build_slot.py` beside this file, with `max_concurrent_builds` slots (default 1) in
   `lock_dir` (default `~/.claude/orchestrator-locks`, shared by every project on the machine, since
   builds compete for the same CPU and memory). Sessions edit and read in parallel; only builds take
-  turns. Slots are kernel locks: a crashed holder never leaves one stuck, and a build whose
+  turns, in the order they asked (`build_slot.py status` lists the line). Slots are kernel locks: a crashed holder never leaves one stuck, and a build whose
   wrapper was killed still holds its slot until the build itself ends. Side sessions start the
   slot command in the background (it can outlast a foreground command's time limit) and pass
   `--config`, so the gate needs no quoting; a broken gate exits 77 at once.
@@ -597,7 +597,8 @@ hand. Before recording anything, each of these must hold:
    (config `processes`). Rule out your own processes first. If one is the side session's, message
    that session to end it by exact PID; if the session is gone, name the PID to the user (away
    mode: morning-file line). Never end it yourself. Also run `build_slot.py status`: no slot may
-   still be held by the side session, or by an orphaned build of it.
+   still be held by the side session, or by an orphaned build of it, and no request of it may still
+   be waiting in the line.
 5. **Times:** take any time you record from the file's stamp (`stat`), not from the note's text.
 6. **Claims about code:** before you state a gate, flag value or behavior, read the code that sets
    it. Never state one from memory or from another note.

@@ -104,9 +104,13 @@ command is allowed to run, and a foreground command cut off by its time limit lo
 The slot runs the machine gate itself and will not start your build until it passes; record each
 "gate not passed" line and how long you waited. Exit 77 means the gate command itself is broken
 and nothing ran: record it and stop at a still point; the coordinator fixes the config. <If no gate_command: put these checks inside the
-command it runs instead: <config build_gate checks>.> Exit 75 means no slot came free or the gate
-never passed in time, and nothing ran: record it and stop at a still point rather than building
-outside a slot. Exit 76 means the machine hit critical memory pressure and the slot stopped your
+command it runs instead: <config build_gate checks>.> Exit 75 means nothing ran: you waited your
+turn for the whole wait, behind sessions that asked before you, or the gate never passed. Record it
+with the output of
+  python3 -I "<skill dir>/scripts/build_slot.py" status --config "<absolute path of the project config>"
+(who holds the slot and who waits, in order), and stop at a still point. Do not build outside a
+slot, and do not ask again on your own: a new request joins the back of the line, so the coordinator
+decides the order. Exit 76 means the machine hit critical memory pressure and the slot stopped your
 build: record it and run the same command through the slot again (its gate waits for normal
 pressure). If the same build is stopped twice, do not try a third time: record both stops and
 stop at a still point. A build stopped this way proves nothing about your code.
