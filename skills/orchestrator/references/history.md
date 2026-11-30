@@ -110,6 +110,17 @@ is a step above, listed here with its evidence.
 | A row's file set is checked again at each wake, not only when rows are chosen (11/23/2026) | One side session edited a test outside its files (11/21) and another added a file its brief allowed (11/21); neither collided, but only the side sessions themselves checked, and step 5 compared a worktree with its own note, not with its brief |
 | The coordinator offers the sibling scan when a fix becomes final (11/22/2026) | Three fixes landed and no session offered bug-echo: the side sessions could not ask, and no step owned it. The user had to ask; the scan then found 2 bugs and about 40 watch sites |
 
+## Standing send approval (11/29/2026)
+
+*Why:* in the month before, the user's review skill recorded more than a hundred rounds sent to the
+reviewer and only a handful prepared but not sent, some of them superseded rather than declined. The
+user said they had rarely withheld a send. The per-round card was mostly a wait, overnight above
+all. The request came from a run's coordinator on 11/29/2026. Its first half (landings) was built at
+once; this half waited until the review skill itself gained a bounded standing-send path, reviewed
+and accepted by the reviewer before it was adopted, because this skill must never send by a route
+the review skill does not provide. So the record, its limits and its revocation all live in the
+review skill; this skill only checks what the card path checks and calls that path.
+
 ## A restart drops the timer (11/29/2026)
 
 *Why:* in a run on 11/29/2026, the app's sessions restarted at midday. The coordinator's 30-minute

@@ -963,5 +963,36 @@ class TimerCheckTests(unittest.TestCase):
         self.assertIn("start it again through the\nslot", brief)
 
 
+
+class StandingSendTests(unittest.TestCase):
+    """Standing send approval (11/29/2026): bounded, and only through the review skill's own path."""
+
+    def setUp(self):
+        self.skill = (SKILL_DIR / "SKILL.md").read_text()
+        start = self.skill.index("**Standing send approval (coordinator only).**")
+        self.rule = self.skill[start:self.skill.index("\n\n", start)]
+
+    def test_it_uses_only_the_review_skills_own_path_and_record(self):
+        for must in ("`review.standing_authorize_command`", "the review skill holds the record",
+                     "never record, widen or infer one here", "and nothing else"):
+            self.assertIn(must, self.rule, must)
+
+    def test_it_runs_the_card_paths_checks_and_falls_back_to_the_card(self):
+        for must in ("every check the card path runs", "no question about that round is open",
+                     "ask with the ordinary send card", "never covers answering a send question"):
+            self.assertIn(must, self.rule, must)
+
+    def test_each_standing_send_is_reported(self):
+        self.assertIn("record id and its run id", self.rule)
+
+    def test_never_list_and_config_name_it(self):
+        start = self.skill.index("The shared list binds")
+        never = self.skill[start:self.skill.index("\n\nCoordinator only", start)]
+        self.assertIn("standing send approval the review skill recorded", never)
+        config = (SKILL_DIR / "references" / "config.md").read_text()
+        self.assertIn("| `review.standing_authorize_command` |", config)
+        self.assertIn("No standing sends: every send is a card", config)
+
+
 if __name__ == "__main__":
     unittest.main()

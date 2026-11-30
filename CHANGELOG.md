@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Standing send approval** (11/29/2026, the second half of a request from a live coordinator).
+  The shared Never list gains a second coordinator-only exception: a send under a standing send
+  approval the review skill recorded from the user's own words. Step 7 says how it works: only when
+  the config names `review.standing_authorize_command` (new, optional; absent means every send is a
+  card); the card path's checks run first (fingerprint, round cap, release scope) plus "no open
+  question about the round"; then the review skill's own command and send step; any refusal falls
+  back to the card; each standing send is reported with its item, round, fingerprint, record id and
+  run id; away mode may send under it. The skill never records or widens an approval itself.
+
 - **A lost timer is noticed** (11/29/2026, seen in a live run). Each timer records its process id in
   the notes folder, and every coordinator turn starts by checking it is alive. If it is gone (a
   restart ends background commands without a word), the coordinator records "timer lost",

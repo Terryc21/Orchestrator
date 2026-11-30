@@ -51,7 +51,8 @@ this session and every side session; the brief copies it verbatim, and only it:
   standing landing approval the user gave in their own words, naming the row, the phase and the
   paths (step 7); the coordinator's relay quotes it, and that quote is the user's word for the landing;
 - send anything to a reviewer, or answer a send question for the user (one exception, for the
-  coordinator only: step 7's send, after the user's own approval in the coordinator's session);
+  coordinator only: step 7's send, after the user's own approval in the coordinator's session, or
+  under a standing send approval the review skill recorded from the user's own words, step 7);
 - flip a feature flag;
 - change the status of a release-blocking ledger row, except on the user's own word naming the row
   and the status;
@@ -698,8 +699,23 @@ authorize only the first). A typed answer ("send it") never authorizes a send: t
 asking, and put the send card up in the same reply. Never write the approval, never pass a flag that skips it,
 and never send on any answer but the user's. Follow the review skill's rules as files when it is not
 loaded (its sections for preparing a round and for an authorized send). Record
-the send in the review log through its own tool (6.2). Away mode: no sends; each waits in the morning
-file's section 2.
+the send in the review log through its own tool (6.2). Away mode: no sends, except under a standing
+send approval (below); each other send waits in the morning file's section 2.
+
+**Standing send approval (coordinator only).** A review skill may let the user approve sends ahead
+of time for one item, up to a round they name. Use one only when the config names the review skill's
+own standing path (`review.standing_authorize_command`) and the review skill holds the record, written
+from the user's verbatim words: never record, widen or infer one here. Before each standing send,
+run every check the card path runs (the fingerprint recomputed and equal to the latest verified READY
+note's, the round cap, the release scope), and check that no question about that round is open in any
+session. Then run that command and the review skill's own send step, and nothing else. Any refusal,
+a round past the cap, a new item, or a failed check: ask with the ordinary send card. Report each
+standing send with its item, round, fingerprint, the review skill's record id and its run id (present
+mode: a line in the reply; away mode: the morning file). It never covers answering a send question a
+side session asked the user, and one word from the user ends it through the review skill's own
+revocation. *Why:* nearly every prepared round was sent, so the per-round card was mostly a wait,
+overnight above all; the bounds and the record live in the review skill, so this skill can never
+send by a route the review skill does not provide (`references/history.md`).
 
 ### 8. Successors, archiving, end of run
 

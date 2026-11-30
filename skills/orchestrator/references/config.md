@@ -18,7 +18,8 @@ runs or a path is used:
 | `{number}`, `{letter}` | The next session's number and letter | `session_title_pattern` |
 | `{ledger}` | The ledger file being backed up or verified | `ledgers.backup_pattern`, `ledgers.verifier` |
 | `{slug}` | A short word naming the change, e.g. the row id | `ledgers.backup_pattern` |
-| `{handoff}` | The handoff path from a READY note | `review.fingerprint_command` |
+| `{handoff}` | The handoff path from a READY note | `review.fingerprint_command`, `review.standing_authorize_command` |
+| `{fingerprint}` | The fingerprint line recomputed just before the send | `review.standing_authorize_command` |
 
 ## Fields
 
@@ -76,6 +77,7 @@ string run by a shell, quoting and all). A default applies when the field is mis
 | `review.status_command` | argv | optional | none | step 1 | Prints the review state | Skip that reading |
 | `review.fingerprint_command` | argv | optional | none | step 5 | Prints a handoff's fingerprint (`{handoff}`) as its last line | Fingerprint check skipped, said in the record |
 | `review.edit_command` | argv | optional | none | step 6.2 | The review skill's own tool for editing its log | Step 6.2 skipped; never hand-edit instead |
+| `review.standing_authorize_command` | argv | optional | none | step 7 | The review skill's own standing-send authorization (`{handoff}`, `{fingerprint}`); it refuses unless the review skill holds a standing approval covering that round | No standing sends: every send is a card |
 | `review.status_file` | string (path) | optional | none | step 2 | The review log, checked for a live entry on the row | Ownership uses sessions and ledger only |
 | `board.url` | string | optional | none | step 6.3 | The status board | Board refresh skipped |
 | `board.build_command` | argv | optional | none | step 6.3 | Rebuilds the board's data | Board refresh skipped |
