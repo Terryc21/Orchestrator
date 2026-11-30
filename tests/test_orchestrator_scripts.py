@@ -952,7 +952,8 @@ class HandOffFiguresTests(unittest.TestCase):
     """The hand-off defaults are written in references/config.md only (skill-reviewer finding 5,
     11/26/2026); SKILL.md and the READMEs name the keys and point there."""
     KEYS = ("successor_after_takeover_tokens", "successor_hard_ceiling_tokens",
-            "coordinator_successor_after_takeover_tokens", "coordinator_successor_hard_ceiling_tokens")
+            "coordinator_successor_after_takeover_tokens", "coordinator_successor_hard_ceiling_tokens",
+            "checkpoint_from_tokens")
 
     def defaults(self):
         text = (SKILL_DIR / "references" / "config.md").read_text()

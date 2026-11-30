@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Checkpoints before compaction** (finding 23; the user chose "checkpoints only", keeping the
+  hand-off ceilings). The app auto-compacted 21 measured sessions at 205,103 to 702,463 tokens of a
+  1,000,000-token window, not at the 97% the skill, carry-on and the README assumed. New key
+  `checkpoint_from_tokens` (default 200000): from it, a side session rewrites a short checkpoint
+  file before each step and the coordinator logs the step it is starting in its run-state file;
+  after a compaction each reads that first, then hands off as before. The brief check requires the
+  new compaction line. The bundled carry-on copy is re-synced with the same correction. Before: a
+  session compacted mid-row resumed from a summary and could redo or skip work without knowing it.
+  After: it reads its checkpoint, finishes the named step and hands off with the checkpoint's path.
+
 - **Fixes from the 11/29-30 overnight run** (findings 19 to 22, seen in a live run; the user said
   "fix all now"). The brief check now requires the restart line (added to the template on 11/29 but
   not to the check, so a brief copied from an older brief passed without it) and a new quiet-run

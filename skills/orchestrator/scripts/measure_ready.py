@@ -90,7 +90,7 @@ BRIEF_REQUIRED = [
     "If a message says you are stood down, stop",
     "take your baseline: one get_usage reading of your own context",
     'write the note with "handoff: context"',
-    "If your context is compacted, do the same at once",
+    "If your context is compacted, read that file first, then do the same at once",
     "Do not edit any other file.",
     "send the coordinator one line naming the file and why before editing it",
     "Run every build or test command through the build slot, never directly",

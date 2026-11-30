@@ -786,9 +786,12 @@ from it. A context handoff is not a failed attempt: it does not count against
 `max_attempts_per_row`, though the successor counts toward `max_sessions_per_run`.
 
 *Why tokens and absolute ceilings:* every reply re-reads the whole session, so each reply costs more
-as it grows. *Why a baseline:* a fresh session's takeover alone can use most of a fixed budget. The
-coordinator's default ceiling leaves room to write the hand-off before auto-compaction at 97% of a
-1,000,000-token window. Evidence: `references/history.md`.
+as it grows. *Why a baseline:* a fresh session's takeover alone can use most of a fixed budget.
+**The ceilings do not keep a session clear of auto-compaction.** The app has compacted sessions far
+below the window, not at the 97% `get_usage` reports (finding 23). So from `checkpoint_from_tokens`
+every session keeps its state on disk before each step: a side session its checkpoint file (brief),
+the coordinator its run-state file (below). A compaction then loses at most the step in progress, and
+the compacted session hands off as above. Evidence: `references/history.md`.
 
 If the note has no context figure (the tool was missing or unavailable), send the follow-up to the
 same session and say so in one line; never guess a figure. Report each successor in one line with
@@ -800,7 +803,9 @@ session.
 has read its first message, this file and the predecessor's run-state file; a fresh one, once step 0's
 reads are done) and write it in the run-state file. Measure your own context with `get_usage` at
 every timer firing (step 4a), every recorded READY note (step 6) and every still point, and add each
-reading to the run-state file's "Context readings" table. *Why:* a coordinator that measured only at still
+reading to the run-state file's "Context readings" table. From `checkpoint_from_tokens`, also
+measure before each step and write the step you are starting in the run-state file's Log before you
+start it; after a compaction, read the run-state file first. *Why:* a coordinator that measured only at still
 points ran past its hand-off point and its ceiling and was compacted (11/26/2026). Evidence:
 `references/history.md`. Past baseline + `coordinator_successor_after_takeover_tokens` (or
 `coordinator_successor_hard_ceiling_tokens`, if that comes first), or after a compaction, bring the

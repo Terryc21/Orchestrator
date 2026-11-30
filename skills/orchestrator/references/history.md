@@ -85,8 +85,20 @@ above 400,000 tokens; every reply costs more as a session grows (cost rule R2, a
 which is why the ceilings stay absolute. *Why a baseline:* fresh coordinators measured 183,847 to
 208,249 tokens right after taking over (three coordinators, 11/23-25/2026), so a 250,000 line counted
 from zero left 40,000 to 65,000 tokens of work, and one review round needed seven sessions; the user
-chose to count from the baseline on 11/25/2026. The coordinator's 850,000 ceiling leaves room to
-write the handoff before auto-compaction at 97% of a 1,000,000-token window.
+chose to count from the baseline on 11/25/2026. The coordinator's 850,000 ceiling was meant to leave
+room to write the handoff before auto-compaction at 97% of a 1,000,000-token window; that premise
+was wrong (finding 23, below).
+
+**Finding 23 (measured 11/30/2026): the app auto-compacts far below the window.** Across 81
+transcripts over 1 MB from 11/27 to 11/30/2026, 28 auto-compactions in 21 sessions came at 205,103 to
+702,463 tokens (median about 430,000) of a 1,000,000-token window, every one `trigger:auto` and
+`precomputed:true`, none near the 97% `get_usage` reports; one side session read 374,066 and was
+compacted at 375,221 a minute later. Cause not known. The user kept the hand-off ceilings and chose
+checkpoints (`checkpoint_from_tokens`, 200,000): past it, each session writes its state to disk
+before each step, so a compaction loses at most the step in progress. A plain lower ceiling was set
+aside: a takeover alone measures about 165,000, so a ceiling below the lowest compaction would leave
+about 40,000 tokens of work per session. Re-measure: grep `"compactMetadata"` in the session
+transcripts under `~/.claude/projects` and read each `preTokens`.
 
 ## Checks from earlier runs
 

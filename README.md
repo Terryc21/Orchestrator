@@ -161,9 +161,10 @@ The defaults for all four are in
 The first limit is measured from the baseline, so only the session's own work counts. The second is
 a fixed total, so a heavy takeover still stops at the same size. Past the first, a side session
 finishes its step and writes its READY note, and the coordinator sends the next round to a
-successor. Past the second, it stops mid-row with "handoff: context" in its note. The coordinator's
-ceiling leaves room to write its handoff before the app compacts the conversation at 97% of a
-1,000,000-token window. The coordinator keys never fall back to the side-session keys.
+successor. Past the second, it stops mid-row with "handoff: context" in its note. Neither limit
+keeps a session clear of compaction: the app has compacted sessions far below the window, so from
+`checkpoint_from_tokens` each session writes its state to disk before each step, and a compacted
+session hands off. The coordinator keys never fall back to the side-session keys.
 
 **A lighter takeover.** A coordinator, fresh or resuming, reads its reference files (the brief
 template, the READY note format, the config field list, the morning file, the likelihood scale) only

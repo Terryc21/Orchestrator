@@ -61,10 +61,14 @@ baseline + <successor_after_takeover_tokens> tokens, or <successor_hard_ceiling_
 if that comes first. Past the hand-off point, finish the current step and write your READY note
 rather than starting a new phase. Past <successor_hard_ceiling_tokens> tokens mid-row, finish the
 current step, write the note with "handoff: context" on its Context line and where you stopped in
-Notes for the coordinator, and stop: a successor carries on from your note. If your context is
-compacted, do the same at once: finish the current step, write the note with "handoff: context"
-and "compacted since the brief: yes" on its Context line, and stop; your baseline no longer
-measures this session.
+Notes for the coordinator, and stop: a successor carries on from your note. The app can compact
+your context long before either figure, so keep a checkpoint: once a reading shows
+<checkpoint_from_tokens> tokens or more, measure before each step, and before starting it rewrite
+<short name>-CHECKPOINT-<row>.md in the notes folder with three lines: the step you are starting;
+what is done, with the evidence paths and hashes; what comes next. If your context is compacted,
+read that file first, then do the same at once: finish the step it names, write the note with
+"handoff: context" and "compacted since the brief: yes" on its Context line and the checkpoint's
+path in Notes for the coordinator, and stop; your baseline no longer measures this session.
 
 Base: <commit> (the remote's main branch, measured <MM/DD/YYYY HH:MM>). <Stacked on: <patches, each
 with its SHA-256, in landing order> | Not stacked.>

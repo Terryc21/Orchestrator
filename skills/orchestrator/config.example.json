@@ -24,6 +24,7 @@
   "successor_hard_ceiling_tokens": 650000,
   "coordinator_successor_after_takeover_tokens": 500000,
   "coordinator_successor_hard_ceiling_tokens": 850000,
+  "checkpoint_from_tokens": 200000,
 
   "builds": {
     "max_parallel_builders": 3,
