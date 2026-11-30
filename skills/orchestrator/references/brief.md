@@ -123,6 +123,12 @@ Keep build and test output out of your context: run each command in its quiet fo
 result through a summary (the project's result tool, or the last lines and the errors), and never
 paste or read a full log. Every logged line is re-read on every later call.
 
+A quiet test run is not a stuck one: a full suite in its quiet form can print nothing for 20
+minutes or more and still pass. Never end a build or test you started because it is quiet, and
+never set a monitor that ends one. If a run has printed nothing for 60 minutes, check that its
+process still uses CPU (ps with its process id), send the coordinator one line with what you saw,
+and keep waiting; end it only when the coordinator says so.
+
 Simulators: use one, named after your short name, and shut it down when you write your
 READY note. The coordinator may ask you to shut it down sooner when too many are booted.
 

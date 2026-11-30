@@ -252,13 +252,18 @@ def log_wait(lock_dir, record):
         say(f"could not record the wait: {e}")
 
 
+# sysctl lives in /usr/sbin, which a side session's PATH may lack; the bare name raised ENOENT and
+# the build ran without the abort watch (11/29/2026, finding 21).
+SYSCTL = "/usr/sbin/sysctl" if os.path.exists("/usr/sbin/sysctl") else "sysctl"
+
+
 def pressure_level():
     cmd = os.environ.get("BUILD_SLOT_PRESSURE_CMD")
     try:
         if cmd:
             s = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=10).stdout
         else:
-            s = subprocess.run(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"],
+            s = subprocess.run([SYSCTL, "-n", "kern.memorystatus_vm_pressure_level"],
                                capture_output=True, text=True, timeout=10).stdout
         return int(s.strip())
     except (OSError, ValueError, subprocess.TimeoutExpired):

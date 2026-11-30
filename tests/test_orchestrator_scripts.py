@@ -714,7 +714,9 @@ class BriefTests(unittest.TestCase):
         fields = set(self.m.PLACEHOLDER.findall(block)) - self.m.SIDE_SESSION_FIELDS
         for f in fields:
             block = block.replace(f, "filled")
-        self.filled = block
+        start = block.index("Never: <copy SKILL.md's shared Never list verbatim")
+        end = block.index("assigns>.", start) + len("assigns>.")
+        self.filled = block[:start] + "Never:\n" + self.shared_never_list() + "\n" + block[end:]
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -768,12 +770,45 @@ class BriefTests(unittest.TestCase):
         never = self.shared_never_list()
         self.assertIn("standing landing approval", never)
         self.assertIn("for the coordinator only", never)
-        start = self.filled.index("Never: <copy SKILL.md's shared Never list verbatim")
-        end = self.filled.index("assigns>.", start) + len("assigns>.")
-        brief = self.filled[:start] + "Never:\n" + never + "\n" + self.filled[end:]
-        self.assertIn("standing landing approval", brief, "the Never list was not placed in the brief")
-        r = self.run_brief(brief)
+        self.assertIn("standing landing approval", self.filled, "the Never list was not placed in the brief")
+        r = self.run_brief(self.filled)
         self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PASS never", r.stdout)
+
+    def test_lines_added_to_the_template_since_986a66d_are_required(self):
+        # 11/29/2026 finding 20: 25583d9 added the restart line to the template but not to the check,
+        # so a brief copied from an older brief (9u's) passed without it.
+        for line in ("A restart of your session ends background commands without a word",
+                     "A quiet test run is not a stuck one"):
+            self.assertIn(line, self.m.BRIEF_REQUIRED)
+
+    def test_a_brief_missing_the_restart_line_fails_by_line(self):
+        cut = self.filled.replace("A restart of your session ends background commands without a word",
+                                  "Background commands")
+        r = self.run_brief(cut)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL required", r.stdout)
+        self.assertIn("A restart of your session", r.stdout)
+
+    def test_a_brief_with_an_older_never_list_fails_by_item(self):
+        # 11/29/2026 finding 19: a brief built from an earlier brief can carry the Never list as it
+        # stood before the standing approvals.
+        old = self.filled.replace(", or\n  under a standing send approval the review skill recorded from "
+                                  "the user's own words, step 7", "")
+        self.assertNotEqual(old, self.filled, "the fixture did not change the Never list")
+        r = self.run_brief(old)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL never: 1 of", r.stdout)
+        self.assertIn("send anything to a reviewer", r.stdout)
+
+    def test_the_brief_says_a_quiet_run_is_not_stuck(self):
+        # 11/29/2026 finding 22: a side session ended its own quiet test runs after 10 minutes.
+        brief = (SKILL_DIR / "references" / "brief.md").read_text()
+        start = brief.index("A quiet test run is not a stuck one")
+        rule = brief[start:brief.index("\n\n", start)]
+        for must in ("Never end a build or test you started because it is quiet",
+                     "never set a monitor that ends one", "60 minutes", "end it only when the coordinator says so"):
+            self.assertIn(must, rule, must)
 
     def test_standing_landing_approval_is_bounded(self):
         skill = (SKILL_DIR / "SKILL.md").read_text()
@@ -788,6 +823,27 @@ class BriefTests(unittest.TestCase):
     def test_skill_md_runs_the_check_before_a_start(self):
         skill = (SKILL_DIR / "SKILL.md").read_text()
         self.assertIn("measure_ready.py\" brief", skill)
+
+
+class SysctlPathTests(unittest.TestCase):
+    """11/29/2026 finding 21: with /usr/sbin off PATH, a bare "sysctl" raised ENOENT and the build ran
+    without the memory-pressure abort watch."""
+
+    def level_without_usr_sbin(self, script):
+        code = ("import importlib.util,sys;s=importlib.util.spec_from_file_location('m',sys.argv[1]);"
+                "m=importlib.util.module_from_spec(s);s.loader.exec_module(m);print(m.pressure_level())")
+        env = {k: v for k, v in os.environ.items() if k != "BUILD_SLOT_PRESSURE_CMD"}
+        env["PATH"] = "/usr/bin:/bin"
+        return subprocess.run([PY, "-I", "-c", code, str(script)], capture_output=True, text=True,
+                              env=env, timeout=30).stdout.strip()
+
+    @unittest.skipUnless(os.path.exists("/usr/sbin/sysctl"), "needs macOS's /usr/sbin/sysctl")
+    def test_build_slot_reads_pressure_without_usr_sbin_on_path(self):
+        self.assertIn(self.level_without_usr_sbin(SLOT), {"1", "2", "4"})
+
+    @unittest.skipUnless(os.path.exists("/usr/sbin/sysctl"), "needs macOS's /usr/sbin/sysctl")
+    def test_machine_gate_reads_pressure_without_usr_sbin_on_path(self):
+        self.assertIn(self.level_without_usr_sbin(GATE), {"1", "2", "4"})
 
 
 class GateTests(unittest.TestCase):

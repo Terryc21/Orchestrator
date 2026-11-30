@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Fixes from the 11/29-30 overnight run** (findings 19 to 22, seen in a live run; the user said
+  "fix all now"). The brief check now requires the restart line (added to the template on 11/29 but
+  not to the check, so a brief copied from an older brief passed without it) and a new quiet-run
+  line, and it compares the brief's Never list with SKILL.md's current shared list item by item, so
+  a brief copied from an older brief fails instead of passing with old rules. Briefs now say a quiet
+  test run is not a stuck one: never end one for being quiet; after 60 silent minutes, check its CPU
+  and tell the coordinator. `build_slot.py` and `machine_gate.py` call `/usr/sbin/sysctl`, so the
+  memory-pressure abort watch and gate work when a session's PATH lacks `/usr/sbin`. Before: a
+  side session could miss the restart rule, kill its own passing test runs, and build without the
+  abort watch. After: the check catches the stale brief, the brief keeps quiet runs alive, and
+  the watch reads the pressure level.
+
 - **Standing send approval** (11/29/2026, the second half of a request from a live coordinator).
   The shared Never list gains a second coordinator-only exception: a send under a standing send
   approval the review skill recorded from the user's own words. Step 7 says how it works: only when

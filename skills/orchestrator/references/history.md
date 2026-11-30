@@ -173,3 +173,15 @@ answers and evidence in `../revisits/2026-11-27.md`. The user approved each fix 
 | Search live briefs for a path before recommending its removal | The coordinator removed a scratch worktree its own successor brief offered; the successor stopped on the missing path (the user's error log, entry 487; finding 10) |
 | Step 0's scope-first recommendation does not apply to a row the user named | A routed row outside the release, named by the user, got a "start the round" recommendation against the rule; the user chose to go ahead (finding 11) |
 | "Do this task here" on a start card: ask once, then start | The coordinator improvised the same answer twice (11/25, 11/27) (finding 12) |
+
+## Fixes from the 11/29-30 overnight run (findings 19 to 22)
+
+From the Stuffolio coordinators' run on bundle `438d131` (11/29 19:11 to 11/30 04:3x). The user
+said "fix all now" on 11/30/2026.
+
+| Rule | Evidence |
+|---|---|
+| The brief check compares the brief's Never list with SKILL.md's current shared list (finding 19) | 3 of the run's last 5 briefs were built partly from an earlier brief, against step 3; one of those sources lacked a template line, and nothing compared the copied Never list with SKILL.md |
+| `BRIEF_REQUIRED` carries the restart line (finding 20) | `25583d9` added the line to the template but not to the check, against the template's own header; a brief without it passed 2/0 |
+| `/usr/sbin/sysctl` in `build_slot.py` and `machine_gate.py` (finding 21) | With PATH=/usr/bin:/bin the bare name raised ENOENT and the slot printed "memory pressure unreadable; the build runs without the abort watch"; one side session's two slot runs showed that line (whether its PATH was the cause was not measured) |
+| A quiet test run is not a stuck one: never end it for being quiet; report after 60 minutes (finding 22) | A side session's own monitor ended two of its iOS test runs after 10 quiet minutes, about 40 minutes lost; another side session's iOS run was silent 21 minutes and passed |

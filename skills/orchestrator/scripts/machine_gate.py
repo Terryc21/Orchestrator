@@ -26,6 +26,7 @@ processes waiting on disk).
 """
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -46,8 +47,12 @@ def out(cmd, timeout=10):
         return None
 
 
+# sysctl lives in /usr/sbin, which the caller's PATH may lack (11/29/2026, finding 21).
+SYSCTL = "/usr/sbin/sysctl" if os.path.exists("/usr/sbin/sysctl") else "sysctl"
+
+
 def pressure_level():
-    s = out(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"])
+    s = out([SYSCTL, "-n", "kern.memorystatus_vm_pressure_level"])
     try:
         return int(s.strip())
     except (AttributeError, ValueError):

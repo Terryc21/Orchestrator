@@ -53,6 +53,8 @@ from an earlier one cannot miss a line the template gained since:
   required     FAIL names each line of references/brief.md's fixed text (BRIEF_REQUIRED below) that
                the brief lacks; whitespace and line breaks are ignored
   placeholder  FAIL names each one-line template field ("<short name>", "<commit>") left unfilled
+  never        FAIL names each item of SKILL.md's shared Never list the brief does not carry as
+               SKILL.md words it now (a brief copied from an older brief carries an older list)
 Exit 1 on any FAIL. Before 11/27/2026, 11 of 12 successor briefs copied from older briefs lacked the
 READY-by-SendMessage paragraph.
 
@@ -92,6 +94,8 @@ BRIEF_REQUIRED = [
     "Do not edit any other file.",
     "send the coordinator one line naming the file and why before editing it",
     "Run every build or test command through the build slot, never directly",
+    "A restart of your session ends background commands without a word",
+    "A quiet test run is not a stuck one",
     "Keep build and test output out of your context",
     "Also never edit any ledger or review log",
     'put the hash in the note\'s "Worktree fingerprint" line',
@@ -103,6 +107,7 @@ PLACEHOLDER = re.compile(r"<[^<>\n]{1,80}>")
 SIDE_SESSION_FIELDS = {"<your command>", "<your worktree>", "<row>"}
 BRIEF_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
                               "references", "brief.md")
+SKILL_MD = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "SKILL.md")
 
 results = []
 
@@ -457,6 +462,17 @@ def template_block(path=BRIEF_TEMPLATE):
     return m.group(1) if m else ""
 
 
+def shared_never_items(path=SKILL_MD):
+    """SKILL.md's shared Never list, one entry per item, as the brief must copy it."""
+    with open(path, encoding="utf-8") as f:
+        skill = f.read()
+    start = skill.index("The shared list binds")
+    start = skill.index("\n- ", start) + 1
+    block = skill[start:skill.index("\n\nCoordinator only", start)]
+    items = [squash(i) for i in re.split(r"(?m)^- ", block) if i.strip()]
+    return [i.rstrip(";.") for i in items]
+
+
 def brief(a):
     with open(a.brief, encoding="utf-8") as f:
         text = f.read()
@@ -467,6 +483,20 @@ def brief(a):
                "references/brief.md: " + " | ".join(missing))
     else:
         report("PASS", "required", f"all {len(BRIEF_REQUIRED)} template lines present")
+    # A brief copied from an earlier brief can carry a Never list older than SKILL.md's (11/29/2026,
+    # finding 19: 3 of the run's last 5 briefs were built from an earlier brief).
+    try:
+        never = shared_never_items()
+    except (OSError, ValueError) as e:
+        report("FAIL", "never", f"cannot read the shared Never list from {SKILL_MD}: {e}")
+    else:
+        stale = [i for i in never if i not in flat]
+        if stale:
+            report("FAIL", "never", f"{len(stale)} of {len(never)} shared Never item(s) not copied as "
+                   "SKILL.md words them now; copy the list from SKILL.md: "
+                   + " | ".join(s[:70] for s in stale))
+        else:
+            report("PASS", "never", f"all {len(never)} shared Never items match SKILL.md")
     try:
         block = template_block()
         problem = "" if block else "it has no ```text block"
