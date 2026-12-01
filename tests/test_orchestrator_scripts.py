@@ -969,7 +969,9 @@ class BriefTests(unittest.TestCase):
             self.assertIn(must, rule, must)
 
     def test_standing_landing_approval_is_bounded(self):
-        skill = (SKILL_DIR / "SKILL.md").read_text()
+        # The full rule lives in references/standing-approvals.md since SR-6 (11/30/2026).
+        self.assertIn("references/standing-approvals.md", (SKILL_DIR / "SKILL.md").read_text())
+        skill = (SKILL_DIR / "references" / "standing-approvals.md").read_text()
         rule = skill[skill.index("**Standing landing approval (coordinator only).**"):]
         rule = rule[:rule.index("\n\n")]
         for must in ("in\ntheir own words", "name the row, the phase or\nchunk range, and the paths",
@@ -1184,8 +1186,17 @@ class StandingSendTests(unittest.TestCase):
 
     def setUp(self):
         self.skill = (SKILL_DIR / "SKILL.md").read_text()
+        # The full rule lives in references/standing-approvals.md since SR-6 (11/30/2026).
+        ref = (SKILL_DIR / "references" / "standing-approvals.md").read_text()
+        start = ref.index("**Standing send approval (coordinator only).**")
+        end = ref.find("\n\n", start)
+        self.rule = ref[start:end if end != -1 else None]
+
+    def test_skill_md_points_to_the_rule(self):
         start = self.skill.index("**Standing send approval (coordinator only).**")
-        self.rule = self.skill[start:self.skill.index("\n\n", start)]
+        pointer = self.skill[start:self.skill.index("\n\n", start)]
+        self.assertIn("references/standing-approvals.md", pointer)
+        self.assertIn("never record, widen or infer one here", pointer)
 
     def test_it_uses_only_the_review_skills_own_path_and_record(self):
         for must in ("`review.standing_authorize_command`", "the review skill holds the record",
@@ -1319,3 +1330,28 @@ class Revisit1130TextTests(unittest.TestCase):
         self.assertEqual(example["limits"]["max_successors_without_landing"], 3)
         self.assertEqual(example["limits"]["max_sessions_per_run"], 16)
         self.assertIn("reply_command", example["review"])
+
+
+class SkillLengthTests(unittest.TestCase):
+    """SR-6 (skill-reviewer finding 6; done 11/30/2026): SKILL.md is read in full at every takeover,
+    so sections a run rarely reaches live in references read on demand. Each moved section must
+    exist in its reference and be named in SKILL.md's list of files read on demand."""
+    MOVED = {
+        "questions.md": "**When a card is lost.**",
+        "standing-approvals.md": "**Standing send approval (coordinator only).**",
+        "archive.md": "**When a side session is finished.**",
+        "builds.md": "**An enforced gate.**",
+    }
+
+    def test_each_moved_section_lives_in_its_reference_and_is_listed(self):
+        skill = (SKILL_DIR / "SKILL.md").read_text()
+        listing = skill[skill.index("Files beside this one"):skill.index("*Why on demand:*")]
+        for name, heading in self.MOVED.items():
+            self.assertIn(heading, (SKILL_DIR / "references" / name).read_text(), name)
+            self.assertIn(f"`references/{name}`", listing, name)
+
+    def test_the_moved_text_is_not_also_left_in_skill_md(self):
+        skill = (SKILL_DIR / "SKILL.md").read_text()
+        for heading in ("**When a card is lost.**", "**An enforced gate.**",
+                        "1. Its READY note passed step 5 and was recorded in step 6."):
+            self.assertNotIn(heading, skill)

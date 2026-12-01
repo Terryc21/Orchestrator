@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **SKILL.md shortened (SR-6, skill-reviewer finding 6; the user chose "Now, before the run",
+  11/30/2026).** SKILL.md is read in full at every takeover, so four sections a run rarely reaches
+  moved, unchanged, to references read on demand: `references/questions.md` (how questions reach
+  the user: relayed cards, the top block, open questions, lost cards; read before the first
+  question), `references/standing-approvals.md` (standing landing and send approvals; read before
+  the first one would apply), `references/archive.md` (when a side session is finished, and
+  archiving it; read when the first one finishes) and `references/builds.md` (build slots, the gate
+  and the abort; read on a slot exit). SKILL.md keeps a short rule and a pointer for each; the
+  card-stops-the-run rule stays in full. The PROVISIONAL banner now names the 11/27 and 11/30
+  revisits. 981 lines to 874. Before: every coordinator takeover re-read about 107 lines it seldom
+  used. After: those lines load only when their step comes.
+
 - **The 11/30/2026 revisit batch: 30 fixes from two counted runs on `3796b3f`** (the user decided
   all 40 items by card: 29 accepted as recommended, X-3 folded in, #8 and R2-E deferred past the
   public release; SR-6, SKILL.md's length, is left for release prep). Answers in

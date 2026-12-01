@@ -7,12 +7,10 @@ disable-model-invocation: true
 # orchestrator: coordinate side sessions, build nothing
 
 > **PROVISIONAL.** Evidence: the runs that coordinated one app's 1.0 release blockers from
-> 11/19/2026 to 11/23/2026, across more than ten coordinator sessions handing off to each other,
-> with away mode on three nights; nine blocker fixes landed. A revisit on 11/23/2026 answered the
-> checklist below from those runs. The rules added on 11/22 and 11/23 (the cost rules, starts as
-> cards, the run-state file and resuming from it, the likelihood scale) have the least field use,
-> and the hand-off limits counted from a takeover baseline (11/25) have none yet.
-> Revisit after 2 to 3 more runs; `references/revisit.md` says what to check.
+> 11/19/2026 to 11/30/2026, across many coordinator sessions handing off to each other, with away
+> mode on several nights. Revisits on 11/23, 11/27 and 11/30/2026 answered the checklist below; the
+> rules added on 11/30 have no field use yet. Revisit after 2 to 3 more runs; `references/revisit.md`
+> says what to check.
 
 **The user invokes this; it never invokes itself** (`disable-model-invocation: true`; keep it). A
 session that hears the user describe this pattern without typing the command asks the user to type
@@ -110,6 +108,12 @@ fresh or resuming, loads none of them up front):
 - `references/brief.md`: the side-session brief (steps 3 and 4a, and step 8 for a successor)
 - `references/ready-note.md`: the READY note every side session writes (step 5)
 - `references/morning-file.md`: the away-mode decision queue (away mode, step 7)
+- `references/questions.md`: how questions reach the user (present mode, before the first question)
+- `references/standing-approvals.md`: standing landing and send approvals (step 7, before the first
+  landing or send one would cover)
+- `references/archive.md`: when a side session is finished, and archiving it (step 8, when the first
+  side session finishes)
+- `references/builds.md`: build slots, the gate and the memory-pressure abort (step 3, on a slot exit)
 - `references/likelihood.md`: the default likelihood scale, and how a rating is written (the first
   rating, unless the user's own scale applies)
 - `references/history.md` and `references/revisit.md`: not read during a run ("History and revisits")
@@ -198,7 +202,7 @@ One pattern, two modes. Everything not in this table is identical in both.
 | | **present** | **away** |
 |---|---|---|
 | Chosen when | The user is here (default) | The user says they are leaving: "while I'm away", "overnight", "while I sleep" |
-| Decisions | Asked as they arise, recommendation first: one card per decision that gates a start or a send; only independent, low-stakes questions share a card (up to four). While side sessions run, which questions are cards follows `cards_while_side_sessions_run`. See "When a card is lost" and "While side sessions run, a card stops the run" | Never asked. Each goes into the morning file (`references/morning-file.md`) |
+| Decisions | Asked as they arise, recommendation first: one card per decision that gates a start or a send; only independent, low-stakes questions share a card (up to four). While side sessions run, which questions are cards follows `cards_while_side_sessions_run`. See `references/questions.md` ("When a card is lost") and "While side sessions run, a card stops the run" | Never asked. Each goes into the morning file (`references/morning-file.md`) |
 | Which rows start | Rows the user names or approves now | Only rows already approved before the user left, under the standing permission; after the user leaves, each start is a card for the morning ("Starts the app refuses") |
 | A row needing a decision first | Ask, then start it | Do not start it; morning-file line |
 | A side session blocked on a question | Answer it if the answer is already decided; else ask the user here as a card and relay the answer word for word | Answer only from decisions already made; else the side session records it in its READY note and stops at a still point |
@@ -208,64 +212,14 @@ switch to present mode and point to the morning file; it stays the queue until e
 
 ### How questions reach the user (present mode)
 
-Everything comes to the user in this session, as option cards (`AskUserQuestion`, or the turn's
-closing question box), never as a question inside paragraphs. The user should not have to leave this
-session to answer anything.
-
-1. **Side sessions do not ask the user.** In present mode a side session sends the coordinator its
-   question (`SendMessage`) with its options and its recommendation, and waits. The coordinator asks it
-   here, with the side session's options as the card's options and its recommendation first, then relays
-   the answer to that session with the user's exact words. Every relayed card also ends with one more
-   option, "Discuss in <session>", for when the user wants the side session's full context first.
-   Choosing it opens that session beside this one when this session started it (`open_session_in`,
-   split view); otherwise the card's follow-up names it and marks it unread (`set_unread`). Tell the
-   side session the user is coming to discuss. For an ordinary decision the user may answer there; the
-   side session then sends the coordinator the user's exact words, and the coordinator records them as
-   if asked here. For a reviewer send, discussion only: the "Send this review" click stays here, so one
-   session alone can authorize and send a given fingerprint. When the user comes back, recompute the
-   fingerprint (the discussion may have changed the handoff) and ask the send card again.
-2. **Reviewer sends are asked and sent here** (step 7). The coordinator is the session that sends.
-3. **Only what cannot be done here goes in one block at the very top of the reply**, before anything
-   else, titled "Waiting for you in other sessions": one line per session, its link and the exact thing
-   waiting, nothing else in the block. Examples: a physical step (a device tap), or a question a side
-   session asked the user directly anyway. Each item also gets a card. For a session this session
-   started, the card's answer opens it beside this one (`open_session_in`, split view). For any other
-   session (`open_session_in` refuses those), the card names the session and the session is marked
-   unread in the sidebar (`set_unread`). "Later" keeps the item in the block.
-
-A session link anywhere else in a reply is a reference only, never a call to act.
-
-**Check the sessions, not the plan.** Before each report, read the last few events (`list_events`) of
-every side session with unsent or unlanded work. A question one of them asked the user directly goes in
-the top block. If it is a reviewer send question, offer instead to ask it here: the review skill needs
-the click in the session that asked, so a send approved here is sent from here, and the side session is
-told its question is superseded.
-
-*Why:* questions left in side sessions went unseen for hours, and every answer meant leaving this
-session and finding the way back. Evidence: `references/history.md`.
-
-**A side session with an open question cannot read your messages.** While a session waits on a
-blocking question (an `AskUserQuestion` card, not the turn's closing box), messages to it queue unread
-until that question is answered or dismissed. So before sending a side session anything that changes
-what it should do (a "superseded, don't send", a stop, a new brief), check its last events for an open
-blocking question. If there is one: put that session in the top block first, with a card whose answer
-clears it (or tells the user to dismiss it), and send your message only after the question is cleared.
-A question already settled here still has to be cleared there; say which answer matches the decision
-already made. The turn's closing box does not block messages; list it only if its question is still live.
-
-*Why:* a queued "superseded, don't send" message once arrived too late, and a duplicate was sent.
-
-**When a card is lost.** A message the user types while a card is open cancels the card and every
-question on it, and the app asks that the questions not be repeated in the same turn. So nothing
-asked lives only on a card:
-- Every decision asked and not yet answered stays listed at the top of each reply, one line each,
-  under "Still waiting for your answer", until it is answered.
-- After a cancelled card, answer the user's message first. Ask the waiting decisions again as a card
-  only at the end of a later reply that asks nothing else, one card per gating decision.
-- A typed answer counts as an answer to an ordinary decision when it names the choice; record the
-  user's exact words. It never authorizes a reviewer send (step 7).
-
-*Why:* one typed message cancels every question on an open card.
+Every question reaches the user in this session as option cards, never inside paragraphs. Side
+sessions send their questions here and the coordinator relays each answer word for word; reviewer
+sends are asked and sent here (step 7); what only another session can take goes in one top block,
+"Waiting for you in other sessions"; every decision asked and not yet answered stays listed under
+"Still waiting for your answer". `references/questions.md` holds these rules in full: relayed cards
+and "Discuss in <session>", the top block, reading side sessions' last events before each report,
+messaging a side session that has an open question, and a card a typed message cancels. Read it in
+full before the run's first question.
 
 **While side sessions run, a card stops the run.** An open card holds this session's turn: READY
 notes, side sessions' messages and the step 4a timer all wait until it is answered. Config
@@ -398,7 +352,7 @@ config or a change of mode still need the full step 0. Then:
 - **Re-point each inherited side session** that is running or has work left: one line by id, "Your
   coordinator is now <title> (<id>); send your READY path and questions here, by SendMessage to that
   id: your turn's ending is reported to the session that started you, not to me." Clear an open
-  question first ("A side session with an open question cannot read your messages").
+  question first (`references/questions.md`, "A side session with an open question cannot read your messages").
 - **Withdraw stale cards through the session that proposed them.** Only the proposing session can
   withdraw a card (`dismiss_task` from any other answers "No pending task"). Ask the predecessor by
   id to withdraw each one, with its task id. Until it confirms, list each as "do not click" in the top
@@ -501,26 +455,13 @@ gets its card only when there is room ("Starts the app refuses").
 - **Cap on builder sessions.** At most `max_parallel_builders` (default 3) build rows run at once,
   inside the running-session cap above. Design passes and read-only rows do not count here. Queue
   the rest; start the next when a builder's READY note is recorded or its row leaves the run.
-- **Build slots on the machine.** The brief makes every build or test run go through
-  `scripts/build_slot.py` beside this file, with `max_concurrent_builds` slots (default 1) in
-  `lock_dir` (default `~/.claude/orchestrator-locks`, shared by every project on the machine, since
-  builds compete for the same CPU and memory). Sessions edit and read in parallel; only builds take
-  turns, in the order they asked (`build_slot.py status` lists the line). Slots are kernel locks: a crashed holder never leaves one stuck, and a build whose
-  wrapper was killed still holds its slot until the build itself ends. Side sessions start the
-  slot command in the background (it can outlast a foreground command's time limit) and pass
-  `--config`, so the gate needs no quoting; a broken gate exits 77 at once.
-- **An enforced gate.** With `builds.gate_command` set, the slot script runs it after taking a slot
-  and frees the slot and waits until it passes, so no build starts on a machine under memory
-  pressure, with a busy CPU, a nearly full disk, or a build already running outside the slots (the
-  user's own, another session's). `<skill dir>/scripts/machine_gate.py check` is a ready gate (config.md shows a filled-in one); the config
-  passes the limits. Without a gate command the brief's prose checks are all there is: say so in
-  step 0.
-- **A build that stops itself under critical memory pressure** (opt-in: `builds.abort_at_pressure_level`,
-  e.g. 4; 0 or missing turns it off). The slot script watches pressure while its own build runs;
-  if it stays at or above that level for `abort_after_seconds` (default 60), it stops that build
-  (polite signal, then a forced one after `abort_grace_seconds`, default 30), frees the slot and
-  exits 76. It signals only the build it started. This is the one way a build ends early, and
-  this session still never ends a process itself.
+- **Builds take turns on the machine.** The brief sends every build or test through
+  `scripts/build_slot.py` (`max_concurrent_builds` slots, default 1), which runs
+  `builds.gate_command` before each build and, with `builds.abort_at_pressure_level` set, stops its
+  own build under critical memory pressure (exit 76); this session never ends a process itself.
+  Without a gate command the brief's prose checks are all there is: say so in step 0.
+  `references/builds.md` explains the slots, the gate and the abort: read it when a side session
+  reports a slot exit (75, 76, 77) or the user asks how builds are held.
 
 A failed `start_session`: try once more; if it fails again, the row goes to the mode's decision
 place (present: ask; away: morning-file line) with the error, and the run goes on. A start refused
@@ -732,7 +673,7 @@ At each landing, also:
 Collect every decision from the READY notes and from your own checks. Each carries a likelihood,
 written as `references/likelihood.md` shows unless the user's own scale applies, and whatever else
 the user's instruction files require (before/after, a recommendation). Present mode: ask, one card
-per decision that gates a start or a send ("When a card is lost"). Away mode: write the morning file
+per decision that gates a start or a send (`references/questions.md`, "When a card is lost"). Away mode: write the morning file
 (`references/morning-file.md`), and keep it current: at each landing, send and READY note, rewrite
 the lines they change (never only append) and its "as of" line. It is the one place the user reads
 first.
@@ -751,24 +692,10 @@ for later ("when its fix lands") is written at once as a "To do at landing" line
 raises it, whichever coordinator is running then.
 
 **Standing landing approval (coordinator only).** The user may approve landings ahead of time, in
-their own words, so routine chunks land while they are away. It must name the row, the phase or
-chunk range, and the paths the chunks may change; any condition the user adds joins the defaults.
-Record the words verbatim, with the date and where they were said, in the config's
-`standing_permissions_source` file and the run-state file. A general "go ahead", or an approval
-missing any of the three, is not one: ask per landing, as before. Before relaying each landing,
-measure every condition now, in the coordinator: step 5 passed with 0 FAIL and every file hash
-matching; the worktree changes only inside the named paths; tests passed on every configured
-platform on the final bytes; negative controls ran, with each miss explained; no changed assertion
-in an existing test; no stored-model, schema or project-file change; no open decision in the note
-marked as the user's; a routed row's round, if it has one, accepted; the base re-measured on the
-remote, and the push a fast-forward. Then relay the landing quoting the approval word for word and
-listing the checks it passed, and report each landing with its commit and checks (present mode: a
-line in the reply; away mode: the morning file). Any failed check, or anything outside the named
-row, phase or paths: ask, exactly as without it. One word from the user ends it; a new phase ends
-it unless the approval named that phase. It never covers tags, deploys, reviewer sends, ledger
-status changes, feature flags or anything on the coordinator-only list. *Why:* in a run on 11/28-29/2026,
-chunks waited about 28 of 69 hours to land, mostly overnight, and a standing approval
-the user picked could not be honored (`references/history.md`).
+their own words naming the row, the phase or chunk range, and the paths. `references/standing-approvals.md`
+says what makes one valid, the conditions measured before each landing it covers, how each is
+relayed and reported, and what ends it: read it in full before the first landing a recorded one
+would cover. Without one, every landing is asked.
 
 A reviewer send is a decision of its own. List it with its recomputed fingerprint, in landing order.
 
@@ -799,20 +726,11 @@ approval), read the reviewer's response in full and record the reply through the
 reply tool (config `review.reply_command`; none: say so in the report) before the landing card. Away mode: no sends, except under a standing
 send approval (below); each other send waits in the morning file's section 2.
 
-**Standing send approval (coordinator only).** A review skill may let the user approve sends ahead
-of time for one item, up to a round they name. Use one only when the config names the review skill's
+**Standing send approval (coordinator only).** Used only when the config names the review skill's
 own standing path (`review.standing_authorize_command`) and the review skill holds the record, written
-from the user's verbatim words: never record, widen or infer one here. Before each standing send,
-run every check the card path runs (the fingerprint recomputed and equal to the latest verified READY
-note's, the round cap, the release scope), and check that no question about that round is open in any
-session. Then run that command and the review skill's own send step, and nothing else. Any refusal,
-a round past the cap, a new item, or a failed check: ask with the ordinary send card. Report each
-standing send with its item, round, fingerprint, the review skill's record id and its run id (present
-mode: a line in the reply; away mode: the morning file). It never covers answering a send question a
-side session asked the user, and one word from the user ends it through the review skill's own
-revocation. *Why:* nearly every prepared round was sent, so the per-round card was mostly a wait,
-overnight above all; the bounds and the record live in the review skill, so this skill can never
-send by a route the review skill does not provide (`references/history.md`).
+from the user's verbatim words; never record, widen or infer one here. `references/standing-approvals.md`
+gives the checks before each standing send, what falls back to the card, and how each is reported:
+read it in full before the first standing send.
 
 ### 8. Successors, archiving, end of run
 
@@ -894,7 +812,7 @@ the compacted session hands off as above. Evidence: `references/history.md`.
 If the note has no context figure (the tool was missing or unavailable), send the follow-up to the
 same session and say so in one line; never guess a figure. Report each successor in one line with
 the figures that triggered it (baseline, work since baseline, total; away mode: a morning-file
-line). The old session is then a candidate for the archive checks below, never archived by this
+line). The old session is then a candidate for the archive checks (`references/archive.md`), never archived by this
 session.
 
 **The same check for this session.** Take your baseline as above (a resuming coordinator, once it
@@ -936,39 +854,14 @@ keep the run safe (answer a stop, end a process that must end) and record what a
 coordinators acted on it for 15 minutes, showing the user two cards and relaying two landings
 (`references/history.md`).
 
-**When a side session is finished.** All four hold, each measured now, not remembered (for a batch,
-for every one of its rows and worktrees):
-1. Its READY note passed step 5 and was recorded in step 6.
-2. Its row needs nothing more from it: no reviewer round, landing, follow-up or open question that
-   would go to it. Step 4 sends follow-ups to the session that has the context, so a row still under
-   review keeps its session.
-3. Everything in its worktree is carried: committed, landed, or saved outside the worktree with a
-   SHA-256 that reconstructs the files (the READY note's patch counts once step 5 checked it).
-4. It is not working, and no process it started is running (`list_sessions`, config `processes`).
-
-**Then run carry-on's archive checks on it** (carry-on's section "When a handed-off session is
-archived": uncommitted work, still in use, open questions, linked sessions). For "still in use",
-measure from its READY note's file stamp instead of a handoff block's time.
-- **Before recommending removal of anything** (a worktree, a scratch folder, build output), search
-  the live briefs and the run-state file for its path. A hit holds it, naming the brief.
-- **Safe:** recommend archiving it, by title, with the checks that passed and what it made or
-  found that the user might want first (links, commands, paths). Name its worktree and size too:
-  archiving keeps a worktree that holds untracked files. The user's approval naming the session
-  covers removing it: after archiving, re-measure check 3 and the path search above, then run
-  `discard_kept_worktree` and report both in one line; a check that fails holds the worktree. For a batch, name each worktree
-  it made beyond its own, and each branch it created: archiving removes only the session's own
-  worktree, so the recommendation asks to remove the others too, each only once its row has landed
-  or its work is saved outside it. Present mode: one button per
-  session in the next batched question, plus "keep for now"; a general "yes" approves nothing.
-  Away mode: the morning file's "Recommended to archive" list; nothing is archived overnight. An
-  archive the user approved before leaving keeps its worktree until a discard is approved:
-  `discard_kept_worktree` raises a card per call, which an away turn does not wait on. Run discards
-  the user approved while here (step 0); list each other pending one, with its size, in the
-  morning file's section 0a.
-- **Hold:** no recommendation. List it with each failing check and what would clear it (present
-  mode: in the same question, with no button; away mode: the morning file's "Held" list).
-
-Archive only after the user approves that session by name, and report it in one line.
+**When a side session is finished, and archiving it.** A side session is finished when its READY
+note was recorded, its row needs nothing more from it, everything in its worktree is carried, and
+nothing it started still runs. carry-on's archive checks then run on it, and this session recommends
+archiving it by name, with its worktree and size, or holds it with the reason; nothing is archived
+without the user's approval naming the session, and nothing overnight. `references/archive.md` gives
+the four checks, the path search, the safe and held lists and the worktree discard: read it in full
+when the first side session finishes. Archive only after the user approves that session by name, and
+report it in one line.
 
 End of run: every row is recorded or has a morning-file line; the board is current; no process is
 left running. Then report: rows done, rows skipped and why, every write made, every decision waiting.
