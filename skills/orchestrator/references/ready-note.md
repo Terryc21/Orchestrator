@@ -23,6 +23,7 @@ else not done that the reader might assume was.>
 | Patch | `<absolute path>` | `<full hash>` |
 | Evidence per-file hash list | `<absolute path>` | `<full hash of the list file>` |
 | Worktree (uncommitted) | `<absolute path>`, branch <name> | see the fingerprint below |
+| Other worktrees I made (rebase, negative-control scratch, a batch row's), one per line, or "none" | `<absolute path>`: <what it was for> | n/a |
 
 **Worktree fingerprint:** `<the 64-character hash from: measure_ready.py worktree-hash <worktree>>`
 

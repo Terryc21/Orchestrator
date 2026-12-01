@@ -2,6 +2,51 @@
 
 ## Unreleased
 
+- **Run 3's findings (12/01/2026; run 3 on `d6f9f01` counts as evidence only, the user's decision by
+  card).** Evidence in `references/history.md`, "Fixes from run 3".
+  - On until you turn it off (R3-3 A; the user chose all four recommended options). One
+    `/orchestrator` turns it on through every reply and hand-off; the run-state file's `State:` line
+    records it. Each place that asked the user to type the command again is now a card naming what it
+    approves: a new row, changed settings, and a takeover by a session that cannot prove it belongs.
+    "I'm leaving" and "I'm back" change the mode in plain words. Every reply starts with a status
+    line (`references/questions.md`, "The status line"). Before: a hand-off or a new task could sit
+    waiting for a command nobody saw requested, or the command went to the wrong session. After:
+    it keeps working or asks a yes/no question about something named, and every reply says it is on.
+  - Off-ramps (R3-3 B). The costly cards (the next side session on the same row, a coordinator
+    hand-off, before you leave, all work finished) offer "Turn Orchestrator off", with the measured
+    cost so far and of the next step, once per kind of point; "Pause this task, keep Orchestrator
+    on" holds one row. The "Before you leave" card sets an away budget (a time or a number of side
+    sessions) after which it turns itself off, with a morning-file line. SKILL.md step 8, "Turning
+    Orchestrator off", replaces "End of run". User-facing words: "turn Orchestrator off", never "stop
+    the run"; parts named in plain words. Before: a run kept spending until a limit in the settings
+    file or the user's memory stopped it. After: each cheap stopping point offers to turn it off.
+  - Away mode ends only on the user's "I'm back" (R3-2, tested 136/136 on 12/01/2026 before this
+    batch). Before: any message ended away mode, and a card then held the coordinator all night.
+    After: other messages are acted on, and the reply says it is still away.
+  - A skill change under a running side session (R3-1): check each running brief at the new commit
+    and send the missing lines by message; never restart a session for it (`references/brief.md`).
+    Before: the skill said nothing, and a coordinator improvised. After: the same patch, written down.
+  - Cost cuts (Part C). The brief chains a round's test steps into one tracked job and says how long
+    it takes (C1, three new brief-check lines); a routine wake gets one line and one command,
+    `timer_check.py --quick` (C2); new `scripts/timer_check.py` runs the timer's checks and prints a
+    five-line summary (C3); the timer waits for the side sessions' own estimates (C5). The
+    coordinator hand-off figure is unchanged until wakes per hour are measured (C4; a note in
+    `references/config.md`). Before: about 3 of 4 coordinator wakes came from a side session ending a
+    waiting turn, each re-reading about 400,000 tokens. After: the same results for fewer wakes.
+  - Chain worktrees at landing (R3-4). New `measure_ready.py discard-check` says whether a worktree
+    holds anything found neither on the remote's main nor in the recorded patches; at each landing
+    the row's chain worktrees (builders', rebase and control copies, now named in READY notes) are
+    offered for discard or held with the unique files named (`references/archive.md`). Before: 79
+    worktrees piled up, half of them holding work found nowhere else. After: each landing clears its
+    own, and none with unique work.
+  - A destructive step a user asks a side session for directly (R3-5). The brief has it run the
+    coordinator's own checks first (owner, the owning session archived first, nothing unique left,
+    measured with `discard-check`), skip what fails and name each skipped item. Before: a direct
+    "discard the safe ones" removed 24 working folders of sessions not yet archived. After: those
+    are skipped and named, and only the truly safe ones go.
+  - Briefs written before this change fail the brief check on the five new lines and are rebuilt
+    from the template (a running session gets them by message, per R3-1).
+
 - **SKILL.md shortened (SR-6, skill-reviewer finding 6; the user chose "Now, before the run",
   11/30/2026).** SKILL.md is read in full at every takeover, so four sections a run rarely reaches
   moved, unchanged, to references read on demand: `references/questions.md` (how questions reach

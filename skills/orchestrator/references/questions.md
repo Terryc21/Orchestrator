@@ -1,7 +1,9 @@
 # How questions reach the user (present mode)
 
-Read in full before the run's first question (SKILL.md, "How questions reach the user"). Away mode
-asks nothing: each question goes into the morning file instead.
+Read in full before the first reply, a resuming coordinator's included (SKILL.md, "How questions
+reach the user"): every reply starts with the status line below. Away mode asks nothing: each
+question goes into the morning file instead, except the "Before you leave" card, asked while the
+user is still here.
 
 Everything comes to the user in this session, as option cards (`AskUserQuestion`, or the turn's
 closing question box), never as a question inside paragraphs. The user should not have to leave this
@@ -61,3 +63,71 @@ asked lives only on a card:
   user's exact words. It never authorizes a reviewer send (step 7).
 
 *Why:* one typed message cancels every question on an open card.
+
+## The status line
+
+Every coordinator reply starts with one line saying Orchestrator is on, the mode, what is running
+and when the next check is, in the user's clock format (12-hour with AM/PM unless the user's own
+instructions say otherwise):
+
+    Orchestrator: on · present · 2 side sessions running · next check 5:10 AM
+
+Away mode reads "away"; with nothing running, "nothing running · no check scheduled"; after it is
+turned off, the last reply's first line is "Orchestrator: off · <why>". It comes before the
+"Waiting for you in other sessions" block. *Why:* the user should never have to remember rules to
+know whether Orchestrator is on (12/01/2026, the user's decision: every reply).
+
+## Cards that replace the typed command
+
+After the first `/orchestrator`, no step asks the user to type it again. Each place that used to
+ask now puts up a card naming what is being approved:
+
+| When | Card | Buttons |
+|---|---|---|
+| A new row would start mid-run | "Start <row> (<what it fixes, in plain words>)?" with why now and its measured cost (the last chunk's tokens, or "no measured figure yet") | Yes · Not now |
+| The settings file changed | "Your settings file changed: <what changed>. Use the new settings?" | Use the new settings · Keep the old ones |
+| A session cannot prove it belongs to the run (SKILL.md step 0a) | "This session wants to take over from <predecessor title>. Let it?" with what failed (no readable run-state file, an id that does not match, Orchestrator turned off) | Let it take over · No |
+| The user says they are leaving | The "Before you leave" card (off-ramps below) | |
+
+The user's plain words "I'm leaving" and "I'm back" change the mode; neither needs the command.
+A "No" on the takeover card means the session starts nothing and says which session coordinates.
+*Why:* typing the command again was used as a yes button that said nothing about what it approved;
+it stalled hand-offs, a bare `/orchestrator` left a run in the wrong mode (11/30/2026), and one was
+typed into the wrong session (12/01/2026). The user chose cards for all four (12/01/2026).
+
+## Off-ramps
+
+Running Orchestrator costs Claude usage, most at four moments: starting a side session, starting
+the next one on the same task, a coordinator hand-off, and a night away. Each of those cards also
+offers to turn Orchestrator off:
+
+| When | Card text | Buttons |
+|---|---|---|
+| All approved work finished, nothing running | "All the work you approved is finished, and nothing is running. Turn Orchestrator off for now? Your progress is saved; re-enter /orchestrator to pick it back up." | Turn it off · Keep it on |
+| Before the next side session on the same task | "<Part N of the task, in plain words> is done. It used about <measured> tokens of your Claude usage, and <the next part> will likely use about the same. What next?" | Start <the next part> · Pause this task, keep Orchestrator on · Turn Orchestrator off |
+| Before a coordinator hand-off | "This coordinator is full. Handing off costs about <measured> tokens to take over. Hand off and continue, or turn Orchestrator off here?" | Hand off · Turn Orchestrator off |
+| Before you leave | "Leave it on while you're away, or turn it off now? If on: turn it off by <time> or after <N> more side sessions, whichever comes first?" | Leave it on (with the limit) · Turn it off now |
+| After a landing | Only when nothing else is queued: the first row's card | |
+
+Rules:
+- **No extra cards.** The off-ramp is an option on a card already being shown, never a card of its
+  own, except "all work finished", where there is no other card.
+- **Only at clean points.** Turning off follows SKILL.md step 8, "Turning Orchestrator off": side
+  sessions reach a still point, notes are saved, and the reply ends with the restart line.
+- **Measured cost only.** "So far" and "next" come from readings: the last chunk's cost in the row's
+  carry-forward file, a side session's baseline and READY-note figures, the predecessor
+  coordinator's takeover baseline. With no reading, say "no measured figure yet"; never a guess.
+- **Once per kind of point.** After "Keep it on" (or "Start", or "Hand off"), the same kind is not
+  offered again until a different kind of point comes up. Record each offer and its answer on the
+  run-state file's "Off-ramps offered" line, so a successor coordinator keeps the count.
+- **The away budget.** Away mode cannot ask, so the "Before you leave" card sets a time and a
+  number of further side sessions. Offer as defaults the room left under `limits.max_run_hours` and
+  `limits.max_sessions_per_run` (`references/config.md`). Orchestrator turns itself off at whichever
+  comes first and writes that in the morning file.
+- **"Pause this task, keep Orchestrator on"** stops starts for that row only; it waits on the
+  user's word to resume, listed under "Still waiting for your answer". Every other row goes on.
+
+**Wording, in every card and reply the user reads.** Say "turn Orchestrator off", never "stop the
+run": "run" is insider language. The restart line is "re-enter /orchestrator to pick it back up". Name
+a chunk in plain words ("part 2 of the sync work"), never by an internal label such as "C2". *Why:*
+the user's wording (12/01/2026).

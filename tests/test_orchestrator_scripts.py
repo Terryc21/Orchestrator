@@ -1251,7 +1251,8 @@ class Revisit1130TextTests(unittest.TestCase):
         self.assertIn("| `limits.max_successors_without_landing` | number | optional | 3 |", self.config)
 
     def test_30_step_0_names_the_mode_and_the_switch(self):
-        self.assertIn("type: /orchestrator I'm leaving for <time>", self.skill)
+        # Since 12/01/2026 (R3-3) Orchestrator is already on, so the plain words switch the mode.
+        self.assertIn("say: I'm leaving for <time>", self.skill)
 
     def test_31_restart_wake_and_morning_line(self):
         self.assertIn("**After an app restart.**", self.skill)
@@ -1355,3 +1356,388 @@ class SkillLengthTests(unittest.TestCase):
         for heading in ("**When a card is lost.**", "**An enforced gate.**",
                         "1. Its READY note passed step 5 and was recorded in step 6."):
             self.assertNotIn(heading, skill)
+
+
+TIMER = SCRIPTS / "timer_check.py"
+
+
+def git_in(cwd, *args):
+    return subprocess.run(["git", *args], cwd=cwd, env=GIT_ENV, check=True,
+                          capture_output=True, text=True).stdout
+
+
+class Run3TextTests(unittest.TestCase):
+    """Rules from run 3 (12/01/2026, evidence only on d6f9f01) that live in text. Each test names its
+    finding: R3-1 to R3-4 and the cost cuts C1 to C5 of the always-on design note."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.skill = " ".join((SKILL_DIR / "SKILL.md").read_text().split())
+        ref = SKILL_DIR / "references"
+        cls.questions_raw = (ref / "questions.md").read_text()
+        cls.questions = " ".join(cls.questions_raw.split())
+        cls.brief = " ".join((ref / "brief.md").read_text().split())
+        cls.config = " ".join((ref / "config.md").read_text().split())
+        cls.morning = " ".join((ref / "morning-file.md").read_text().split())
+        cls.archive = " ".join((ref / "archive.md").read_text().split())
+        cls.ready = " ".join((ref / "ready-note.md").read_text().split())
+
+    def section(self, heading):
+        text = self.questions_raw
+        start = text.index(heading)
+        nxt = text.find("\n## ", start + len(heading))
+        return text[start:nxt if nxt != -1 else len(text)]
+
+    def test_r3_2_away_mode_ends_only_on_im_back(self):
+        self.assertIn("**Away mode ends on the user's word that they are back.**", self.skill)
+        self.assertIn("Still in away mode: decisions go to the morning file. Type I'm back to switch "
+                      "to present.", self.skill)
+        self.assertNotIn("Any message from you switches it back to present", self.skill)
+
+    def test_r3_3_no_step_asks_the_user_to_type_the_command_again(self):
+        # Decision 4 (12/01/2026): no typed command remains after the first /orchestrator.
+        for phrase in ("stops for the typed command", "ask the user to type /orchestrator",
+                       "Until the user types the command", "type: /orchestrator"):
+            self.assertNotIn(phrase, self.skill, phrase)
+        self.assertIn("never \"type /orchestrator\"", self.skill)
+
+    def test_r3_3_each_former_typed_command_path_is_a_card(self):
+        cards = self.section("## Cards that replace the typed command")
+        for text in ("Start <row>", "Your settings file changed: <what changed>. Use the new settings?",
+                     "This session wants to take over from <predecessor title>. Let it?",
+                     "Before you leave"):
+            self.assertIn(text, cards, text)
+        self.assertIn("the takeover card first when this session cannot prove it belongs", self.skill)
+        self.assertIn("its `State:` line says off", self.skill)
+
+    def test_r3_3_status_line_on_every_reply(self):
+        status = self.section("## The status line")
+        self.assertIn("Orchestrator: on · present ·", status)
+        self.assertIn("Every reply starts with the status line", self.skill)
+        self.assertIn("First line: the status line", self.skill)
+        self.assertIn("Its first line is the status line", self.skill)
+        self.assertIn("a `State:` line", self.skill)
+
+    def test_r3_3_off_ramp_cards_use_the_users_words(self):
+        ramps = self.section("## Off-ramps")
+        rows = [l for l in ramps.splitlines() if l.startswith("| ") and not l.startswith("| When")
+                and not l.startswith("|---")]
+        self.assertGreaterEqual(len(rows), 4)
+        import re
+        for row in rows:
+            card = row.split("|")[2] + row.split("|")[3]
+            self.assertIsNone(re.search(r"\brun\b", card, re.IGNORECASE), row)
+            self.assertIsNone(re.search(r"\bC\d+\b", card), row)
+        for words in ("Turn Orchestrator off", "re-enter /orchestrator to pick it back up",
+                      "Pause this task, keep Orchestrator on"):
+            self.assertIn(words, ramps, words)
+        self.assertIn("re-enter /orchestrator to pick it back up", self.skill)
+
+    def test_r3_3_off_ramps_once_per_kind_measured_and_never_their_own_card(self):
+        ramps = " ".join(self.section("## Off-ramps").split())
+        self.assertIn("**Once per kind of point.**", ramps)
+        self.assertIn("never a guess", ramps)
+        self.assertIn("never a card of its own, except \"all work finished\"", ramps)
+        self.assertIn("\"Off-ramps offered\" line", self.skill)
+
+    def test_r3_3_away_budget_turns_it_off_with_a_morning_line(self):
+        self.assertIn("**The away budget**", self.skill)
+        self.assertIn("reaching it turns Orchestrator off (step 8)", self.skill)
+        self.assertIn("Orchestrator turned itself off at", self.morning)
+        self.assertIn("away budget's default", self.config)
+        self.assertIn("**Turning Orchestrator off.**", self.skill)
+
+    def test_r3_1_bundle_change_under_a_running_side_session(self):
+        self.assertIn("**The skill changes under a running side session**", self.skill)
+        self.assertIn("brief patched by message at <commit>: <lines>", self.brief)
+        self.assertIn("never restarted for it", self.brief)
+
+    def test_c1_brief_chains_test_steps_into_one_job(self):
+        self.assertIn("Chain each round's test steps into one job", self.brief)
+        m = load_measure()
+        self.assertIn("Chain each round's test steps into one job", m.BRIEF_REQUIRED)
+
+    def test_c2_routine_wake_is_one_line_and_one_command(self):
+        self.assertIn("**A routine wake gets one line**", self.skill)
+        self.assertIn("`timer_check.py --quick`", self.skill)
+
+    def test_c3_the_timer_runs_one_script(self):
+        self.assertIn("scripts/timer_check.py\"", self.skill)
+        self.assertIn("five-line summary", self.skill)
+
+    def test_c4_coordinator_figure_unchanged_and_says_why(self):
+        self.assertIn("| `coordinator_successor_after_takeover_tokens` | number | optional | 500000 |",
+                      (SKILL_DIR / "references" / "config.md").read_text())
+        self.assertIn("Not tuned yet (12/01/2026)", self.config)
+
+    def test_c5_timer_set_from_the_side_sessions_estimates(self):
+        self.assertIn("wait that long plus 5 minutes instead of `check_interval_minutes`, never longer "
+                      "than `stall_minutes`", self.skill)
+        self.assertIn("say in one line what runs and about how long it takes", self.brief)
+        self.assertIn("nor a wait on a background job it named", self.skill)
+
+    def test_r3_4_chain_worktrees_named_and_checked_at_landing(self):
+        self.assertIn("**The row's chain worktrees.**", self.skill)
+        self.assertIn("measure_ready.py\" discard-check", self.archive)
+        self.assertIn("never call it \"probably superseded\"", self.archive)
+        self.assertIn("Other worktrees I made", self.ready)
+        self.assertIn("name each one beyond your own", self.brief)
+
+
+class Run3BriefTests(unittest.TestCase):
+    """C1 and R3-4's brief lines are required: a brief copied from an older one fails by line."""
+    setUp = BriefTests.setUp
+    tearDown = BriefTests.tearDown
+    run_brief = BriefTests.run_brief
+    shared_never_list = BriefTests.shared_never_list
+
+    def test_a_brief_missing_the_run3_lines_fails_by_line(self):
+        text = " ".join(self.filled.split())
+        for cut in ("Chain each round's test steps into one job",
+                    "say in one line what runs and about how long it takes",
+                    "name each one beyond your own"):
+            self.assertIn(cut, text)
+            text = text.replace(cut, "")
+        r = self.run_brief(text)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        for line in ("Chain each round's test steps into one job",
+                     "say in one line what runs and about how long it takes",
+                     "name each one beyond your own"):
+            self.assertIn(line, r.stdout)
+
+
+class Run3DestructiveStepTests(unittest.TestCase):
+    """R3-5 (12/01/2026): a destructive step the user asks a side session for directly runs the
+    coordinator's checks first; a brief without that paragraph fails the brief check by line."""
+    setUp = BriefTests.setUp
+    tearDown = BriefTests.tearDown
+    run_brief = BriefTests.run_brief
+    shared_never_list = BriefTests.shared_never_list
+
+    def test_the_brief_names_all_three_checks(self):
+        brief = " ".join((SKILL_DIR / "references" / "brief.md").read_text().split())
+        for words in ("A destructive step the user asks you for directly", "who owns it",
+                      "archived first", "measure_ready.py\" discard-check",
+                      "name each skipped one and why", "The user's word approves the step, not skipping the checks"):
+            self.assertIn(words, brief, words)
+        self.assertIn("**A discard the user asks a side session for directly**",
+                      (SKILL_DIR / "references" / "archive.md").read_text())
+
+    def test_a_brief_without_the_paragraph_fails_by_line(self):
+        text = " ".join(self.filled.split())
+        start = text.index("A destructive step the user asks you for directly")
+        end = text.index("not skipping the checks.", start) + len("not skipping the checks.")
+        r = self.run_brief(text[:start] + text[end:])
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("A destructive step the user asks you for directly", r.stdout)
+        self.assertIn("name each skipped one and why", r.stdout)
+
+
+class TimerCheckScriptTests(unittest.TestCase):
+    """timer_check.py (C3, C2): one command, a five-line summary, and a FAIL for each condition the
+    coordinator must act on."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name).resolve()
+        self.skill = self.dir / "skill"
+        self.skill.mkdir()
+        git_in(self.skill, "init", "-q")
+        (self.skill / "SKILL.md").write_text("x\n")
+        git_in(self.skill, "add", "SKILL.md")
+        git_in(self.skill, "commit", "-qm", "base")
+        self.head = git_in(self.skill, "rev-parse", "--short", "HEAD").strip()
+        self.pid = self.dir / "timer.pid"
+        self.pid.write_text(str(os.getpid()))
+        self.run_state = self.dir / "orc-RUN-STATE.md"
+        self.run_state.write_text("State: on\n- 10g id-aaa running\n- card task_1\n")
+        self.config = self.dir / "orchestrator.json"
+        self.config.write_text(json.dumps({"builds": {"lock_dir": str(self.dir / "locks")},
+                                           "limits": {"max_booted_simulators": 2}}))
+        self.machine = self.dir / "machine.json"
+        self.set_machine(1, 0)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def set_machine(self, pressure, sims):
+        self.machine.write_text(json.dumps({"memory_pressure_level": pressure, "disk_used_pct": {},
+                                            "booted_simulator_count": sims}))
+
+    def timer(self, *args):
+        env = dict(os.environ, TIMER_CHECK_MACHINE_JSON=str(self.machine))
+        return subprocess.run([PY, "-I", str(TIMER), *args], capture_output=True, text=True,
+                              timeout=120, env=env)
+
+    def quick(self, *extra):
+        return self.timer("--quick", "--pid-file", str(self.pid), "--skill-dir", str(self.skill), *extra)
+
+    def full(self, *extra):
+        return self.timer("--run-state", str(self.run_state), "--config", str(self.config),
+                          "--pid-file", str(self.pid), "--skill-dir", str(self.skill),
+                          "--expect-head", self.head, *extra)
+
+    def test_quick_is_one_line_and_passes_when_all_holds(self):
+        r = self.quick("--expect-head", self.head)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(len(r.stdout.strip().splitlines()), 1, r.stdout)
+        self.assertIn("timer alive", r.stdout)
+        self.assertIn("as recorded", r.stdout)
+
+    def test_quick_fails_when_the_timer_is_gone(self):
+        dead = subprocess.Popen([PY, "-c", "pass"])
+        dead.wait()
+        self.pid.write_text(str(dead.pid))
+        r = self.quick("--expect-head", self.head)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("timer GONE", r.stdout)
+
+    def test_quick_fails_when_the_bundle_moved(self):
+        (self.skill / "SKILL.md").write_text("y\n")
+        git_in(self.skill, "commit", "-qam", "next")
+        r = self.quick("--expect-head", self.head)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn(f"bundle MOVED {self.head} ->", r.stdout)
+
+    def test_quick_fails_on_uncommitted_changes_in_the_skill_folder(self):
+        (self.skill / "SKILL.md").write_text("edited\n")
+        r = self.quick("--expect-head", self.head)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("uncommitted changes in the skill folder", r.stdout)
+
+    def test_full_prints_five_summary_lines_and_passes(self):
+        r = self.full("--session", "id-aaa", "--card", "task_1")
+        lines = r.stdout.strip().splitlines()
+        self.assertEqual([l.split()[1] for l in lines],
+                         ["run-state:", "files:", "machine:", "builds:", "timer:"], r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_full_fails_on_a_session_missing_from_the_run_state_file(self):
+        r = self.full("--session", "id-aaa", "--session", "id-bbb")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL run-state", r.stdout)
+        self.assertIn("id-bbb", r.stdout)
+
+    def test_full_fails_at_critical_pressure_and_too_many_simulators(self):
+        self.set_machine(4, 3)
+        r = self.full("--session", "id-aaa")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("memory pressure 4 (stop at 4)", r.stdout)
+        self.assertIn("3 simulators booted (cap 2)", r.stdout)
+
+    def test_full_runs_the_file_watch(self):
+        wt = self.dir / "wt"
+        wt.mkdir()
+        git_in(wt, "init", "-q")
+        (wt / "a.txt").write_text("a\n")
+        git_in(wt, "add", "a.txt")
+        git_in(wt, "commit", "-qm", "base")
+        (wt / "b.txt").write_text("not mine\n")
+        r = self.full("--session", "id-aaa", "--row", "10g", str(wt), "a.txt")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL files", r.stdout)
+        self.assertIn("b.txt", r.stdout)
+
+
+class DiscardCheckTests(unittest.TestCase):
+    """measure_ready.py discard-check (R3-4): a chain worktree is offered for discard only when every
+    file it changed is on the remote's main or reproduced by a recorded patch."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name).resolve()
+        self.repo = self.dir / "repo"
+        self.repo.mkdir()
+        git_in(self.repo, "init", "-q", "-b", "main")
+        (self.repo / "a.txt").write_text("a\n")
+        (self.repo / "b.txt").write_text("b\n")
+        git_in(self.repo, "add", ".")
+        git_in(self.repo, "commit", "-qm", "base")
+        self.base = git_in(self.repo, "rev-parse", "HEAD").strip()
+        self.wt = self.dir / "wt"
+        git_in(self.repo, "worktree", "add", "-q", "-b", "row", str(self.wt), self.base)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def land_on_main(self, name, text):
+        (self.repo / name).write_text(text)
+        git_in(self.repo, "add", name)
+        git_in(self.repo, "commit", "-qm", f"land {name}")
+
+    def check(self, *extra):
+        return subprocess.run([PY, "-I", str(MEASURE), "discard-check", str(self.wt), "--ref", "main",
+                               *extra], capture_output=True, text=True, timeout=60)
+
+    def test_a_clean_worktree_is_a_candidate(self):
+        r = self.check()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("a candidate for discard", r.stdout)
+
+    def test_an_edit_that_landed_on_main_is_carried(self):
+        self.land_on_main("a.txt", "landed\n")
+        (self.wt / "a.txt").write_text("landed\n")
+        r = self.check()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PASS on-main: a.txt", r.stdout)
+
+    def test_an_edit_found_nowhere_else_holds_the_worktree(self):
+        self.land_on_main("a.txt", "landed\n")
+        (self.wt / "a.txt").write_text("a different, later edit\n")
+        r = self.check()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL unique: a.txt", r.stdout)
+        self.assertIn("held", r.stdout)
+
+    def test_an_untracked_file_found_nowhere_else_holds_it(self):
+        (self.wt / "new.txt").write_text("only here\n")
+        r = self.check()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL unique: new.txt", r.stdout)
+
+    def test_a_committed_but_unlanded_change_holds_it(self):
+        (self.wt / "b.txt").write_text("committed on the branch only\n")
+        git_in(self.wt, "commit", "-qam", "branch work")
+        r = self.check()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL unique: b.txt", r.stdout)
+
+    def test_an_edit_reproduced_by_a_recorded_patch_is_carried(self):
+        (self.wt / "b.txt").write_text("patched\n")
+        patch = self.dir / "row.patch"
+        patch.write_text(git_in(self.wt, "diff"))
+        r = self.check("--patch", str(patch))
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PASS in-patch: b.txt", r.stdout)
+        (self.wt / "b.txt").write_text("patched, then edited again\n")
+        r = self.check("--patch", str(patch))
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL unique: b.txt", r.stdout)
+
+    def test_ignored_setup_files_are_left_out(self):
+        (self.wt / ".claude").mkdir()
+        (self.wt / ".claude" / "settings.json").write_text("{}\n")
+        r = self.check("--ignore", ".claude/")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_it_writes_nothing_to_the_repository(self):
+        (self.wt / "b.txt").write_text("patched\n")
+        patch = self.dir / "row.patch"
+        patch.write_text(git_in(self.wt, "diff"))
+        (self.wt / "new.txt").write_text("only here\n")
+        common = Path(git_in(self.wt, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+        index = Path(git_in(self.wt, "rev-parse", "--path-format=absolute", "--git-path", "index").strip())
+
+        def snapshot():
+            objs = sorted(str(p.relative_to(common)) for p in (common / "objects").rglob("*") if p.is_file())
+            return objs, index.stat().st_mtime_ns, index.read_bytes()
+
+        before = snapshot()
+        self.check("--patch", str(patch))
+        self.assertEqual(snapshot(), before)
+
+    def test_a_missing_worktree_fails_without_a_crash(self):
+        r = subprocess.run([PY, "-I", str(MEASURE), "discard-check", str(self.dir / "gone"), "--ref", "main"],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("missing", r.stdout)

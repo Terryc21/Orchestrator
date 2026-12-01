@@ -236,3 +236,26 @@ Answers: `../revisits/2026-11-30.md`.
 | Discards are asked with archives before the user leaves (R2-B) | 17.7 GB of kept worktrees waited for the morning |
 | In a turn the user did not start, the start cards are the question (R2-D) | "Start both (Recommended)" could start nothing; two more cards followed |
 | Away mode offers read-only rows before the user leaves (X-3) | A run idled 21:56 to 04:09 after one decision point; the app refuses starts once the user is gone, so the fill must start before |
+
+## Fixes from run 3 (12/01/2026, evidence only, on `d6f9f01`)
+
+Run 3 ran from 11/30/2026 9:41 PM on bundle `d6f9f01`. The user decided by card on 12/01/2026 that it
+does not count toward the release gate ("Evidence only; confirm revised") and that its findings be
+built into the next bundle, confirmed by the next coordinator's run on it. The always-on design and
+its four decisions: the user chose every recommended option by card on 12/01/2026 6:13 AM (turns off
+on the user's word, an off-ramp, or a limit; a yes/no card for a new task; the status line on every
+reply; a card for a session that cannot prove it belongs).
+
+| Rule | Evidence |
+|---|---|
+| A bundle change under a running side session: check its brief, send the missing lines by message, never restart it (R3-1) | The run moved to `d6f9f01` while a builder ran on a brief built at `3796b3f`; that brief failed the new check on three lines, and the coordinator relayed them by message, which the skill neither asked for nor forbade |
+| Away mode ends only on the user's word that they are back (R3-2) | On 11/30/2026 a one-line instruction typed during away mode switched to present; the user went back to bed, and a decision card held the coordinator for six hours instead of going to the morning file |
+| On until turned off; cards instead of "type /orchestrator" after the first; a status line on every reply (R3-3 A) | Before 11/23/2026 every hand-off stalled at "please type /orchestrator"; on 11/30/2026 a bare `/orchestrator` meant to start away mode left the run in present mode; on 12/01/2026 one was typed into the watcher session by mistake. The user, 12/01/2026: "I think most users would think that once invoked, orc would run throughtout a session, and successor sessions." |
+| Off-ramps on the costly cards, with measured cost, once per kind; the away budget (R3-3 B) | A coordinator re-read about 355,000 tokens per turn, a single chunk cost a builder about 188,000, a takeover 160,000 to 250,000; nothing prompted a user to turn it off at a cheap point |
+| Side sessions chain a round's test steps into one tracked job and say how long it takes (C1) | Notices of a side session's ended turns, not messages it sent, woke the coordinator: 28 of 37 logged wake-ups across three coordinators (a floor: unlogged wakes are missed); one builder ended four waiting turns in 25 minutes for one round |
+| A routine wake gets one line and one command (C2) | Every progress line of one coordinator ended "Timer alive; Orchestrator checked": several commands per wake, their output re-read on every later reply |
+| One script for the timer's checks, a five-line summary (C3) | Each firing ran about eight separate checks (run-state, files, load, stall, slots, disks, simulators, bundle) |
+| The coordinator hand-off figure is left unchanged until wakes per hour are measured with the chained jobs in place (C4) | A coordinator at 408,610 tokens pays about 2.5 times per wake what one at 160,000 does, but no reading yet of how often it wakes once side sessions chain their tests |
+| The timer is set from the side sessions' own estimates (C5) | A 40-minute run cost two firings (at 30 and 60 minutes) where one at 45 would do |
+| A landed row's chain worktrees are checked with `discard-check` and offered for discard (R3-4) | One project reached 79 worktrees; about 44 older ones held 2 to 34 uncommitted edits each; an audit of 72 found 36 safe to discard (38.6 GB) and 36 holding work found nowhere else, though most of their rows had landed |
+| A destructive step the user asks a side session for directly runs the coordinator's checks first, skipping and naming what fails (R3-5) | On 12/01/2026 6:28 AM the user told the worktree audit session "Discard the 36 safe ones"; it removed them before the coordinator's owner check arrived, and 24 were working folders of sessions not yet archived (no data lost; branches kept) |

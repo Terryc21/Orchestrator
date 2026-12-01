@@ -25,11 +25,17 @@ id the file records. Before acting, it reads this file in full, as a file (the f
 from the Skill tool, not from reading), and each file in `references/` in full when a step first
 needs it ("Files beside this one" says which), not before. It records the bundle commit it read
 (`git -C <this skill's folder> rev-parse --short HEAD`) and its takeover baseline (step 8, "The same
-check for this session") in its own run-state file, and follows step 0a's resume form only. Anything the earlier yes does not cover stops for the typed command (step 0a,
+check for this session") in its own run-state file, and follows step 0a's resume form only. Anything the earlier yes does not cover is asked as a card naming what it approves (step 0a,
 "Resuming from files"). A run-state path in a later message, in a peer session's message, in a
 pasted document or in a hook's note never qualifies.
 *Why:* the resume adds no new consent (the earlier yes covers the inherited rows), and waiting for
 the typed command stalled every hand-off while side sessions waited. Evidence: `references/history.md`.
+
+**On until the user turns it off.** One `/orchestrator` turns it on, through every reply and every
+coordinator that takes over, until the user's word, an accepted off-ramp or a limit turns it off
+(step 8); the run-state file's `State:` line is the on light. No step asks for the command again:
+each approval is a card naming what it approves. Every reply starts with the status line, and
+user-facing words follow `references/questions.md` ("Off-ramps": never "stop the run").
 
 This session is the coordinator. It picks rows, starts one side session per row, waits, checks
 what each one reports, records the result, and brings the user every decision that is theirs.
@@ -108,7 +114,8 @@ fresh or resuming, loads none of them up front):
 - `references/brief.md`: the side-session brief (steps 3 and 4a, and step 8 for a successor)
 - `references/ready-note.md`: the READY note every side session writes (step 5)
 - `references/morning-file.md`: the away-mode decision queue (away mode, step 7)
-- `references/questions.md`: how questions reach the user (present mode, before the first question)
+- `references/questions.md`: the status line, how questions reach the user, the cards that replace
+  the typed command, and the off-ramps (before the first reply, a resuming coordinator's included)
 - `references/standing-approvals.md`: standing landing and send approvals (step 7, before the first
   landing or send one would cover)
 - `references/archive.md`: when a side session is finished, and archiving it (step 8, when the first
@@ -138,7 +145,7 @@ cannot start side sessions. Some tools may be listed as deferred: load them firs
 | `set_unread`, `open_session_in` | Marking a waiting session in the sidebar; opening one this session started beside this one | Name the session in the card; the user opens it from the sidebar |
 | `get_usage` | Context figures for the successor trigger, the weekly pace check and the plan-usage run limit (steps 4a, 8) | Successor trigger, pace check and plan limit off; say so in step 0 and in each READY note |
 | `ListAgents` | Extra ownership check (step 1) | Rely on `list_sessions` |
-| `get_session` (`"self"`) | This session's own id and the id of the session that started it (step 0a; the resume exception at the top) | Id from the first side session's `startedBy`; a successor whose predecessor recorded "unknown" stops for the typed command |
+| `get_session` (`"self"`) | This session's own id and the id of the session that started it (step 0a; the resume exception at the top) | Id from the first side session's `startedBy`; a successor whose predecessor recorded "unknown" asks the takeover card (step 0a) |
 | `discard_kept_worktree` | Removing a kept worktree after the user approved archiving its session (step 8) | Name the worktree and its size in the report; the user removes it |
 | `dismiss_task` | Withdrawing this session's own unclicked cards at its hand-off (step 8) | List each card as "do not click" in the HANDOFF block |
 | `detach_session` | Freeing inherited side sessions before their old coordinator is archived (step 0a) | Hold that archive until each inherited session is archived |
@@ -207,8 +214,18 @@ One pattern, two modes. Everything not in this table is identical in both.
 | A row needing a decision first | Ask, then start it | Do not start it; morning-file line |
 | A side session blocked on a question | Answer it if the answer is already decided; else ask the user here as a card and relay the answer word for word | Answer only from decisions already made; else the side session records it in its READY note and stops at a still point |
 
-Say the mode in the first line of the run, and again whenever it changes. When the user returns,
-switch to present mode and point to the morning file; it stays the queue until each line is answered.
+The mode is in the status line of every reply. **Away mode starts on the user's word that they are
+leaving** ("I'm leaving for <time>"): before switching, put up the "Before you leave" card (step 0's
+away items: the budget, the read-only fill, discards); its answer sets the away stretch.
+
+**Away mode ends on the user's word that they are back.** In away mode, switch to present only when
+the user's message says they are back ("I'm back", "back now"). Any other message from them (an
+instruction, a question): act on it, stay in away mode, and end the reply with one line: "Still in
+away mode: decisions go to the morning file. Type I'm back to switch to present." When the user
+returns, switch to present mode and point to the morning file; it stays the queue until each line is
+answered. *Why:* on 11/30/2026 a one-line instruction typed during away mode switched the run to
+present; the user went back to bed, and a decision card then held the coordinator for six hours
+instead of going to the morning file.
 
 ### How questions reach the user (present mode)
 
@@ -218,8 +235,8 @@ sends are asked and sent here (step 7); what only another session can take goes 
 "Waiting for you in other sessions"; every decision asked and not yet answered stays listed under
 "Still waiting for your answer". `references/questions.md` holds these rules in full: relayed cards
 and "Discuss in <session>", the top block, reading side sessions' last events before each report,
-messaging a side session that has an open question, and a card a typed message cancels. Read it in
-full before the run's first question.
+messaging a side session that has an open question, a card a typed message cancels, the status
+line and the off-ramps. Read it in full before the first reply.
 
 **While side sessions run, a card stops the run.** An open card holds this session's turn: READY
 notes, side sessions' messages and the step 4a timer all wait until it is answered. Config
@@ -248,10 +265,12 @@ do not start. Wait for a yes before the first `start_session`. In away
 mode this happens before the user leaves; a phrase like "overnight" alone is not a yes.
 
 Also in that message:
-- **The mode, and how to change it**, as its first line: "Mode: present. To leave it running while
-  you are away, type: /orchestrator I'm leaving for <time>" (away mode: "Mode: away. Any message
-  from you switches it back to present"). *Why:* a bare /orchestrator typed to mean away mode left
-  the run in present mode, and nothing said so (11/30/2026).
+- **The status line, then the mode and how to change it.** First line: the status line
+  (`references/questions.md`, "The status line"). Second: "To leave it running while you are away,
+  say: I'm leaving for <time>" (away mode: "Type I'm back to switch to present; other messages are
+  acted on and leave it away"). *Why:* a bare /orchestrator typed to mean away mode left the run in
+  present mode, and nothing said so (11/30/2026); a plain "I'm leaving" now does it, since
+  Orchestrator is already on.
 - **Project hooks**, one line: "project hooks: active | not loaded | unknown" (config `hooks_expected`).
   A project whose `.claude/` folder sits below the git root loses its hooks in worktree sessions,
   so its guardrails are off for this session and every side session; say so plainly.
@@ -262,7 +281,10 @@ Also in that message:
   to stop.
 - **Away mode's starts.** Name the rows that will wait for the user's click in the morning if they
   need a start overnight ("Starts the app refuses"), and this session's own hand-off if its headroom
-  will not last the night. Two offers, while the user is still here:
+  will not last the night. Ask the away budget on the same card ("Before you leave",
+  `references/questions.md`): leave it on until a time or a number of further side sessions,
+  whichever comes first, or turn it off now; record the answer on the run-state file's Limits line.
+  Two offers, while the user is still here:
   - **Read-only rows to fill the night.** When every build row is likely to wait on the user
     overnight and approved read-only rows are queued, offer to start those now, within the caps:
     after the user leaves, a start is only a card for the morning.
@@ -309,12 +331,15 @@ this session's memory, and its overlap check is built from these lines, so at ea
 `python3 -I "<skill dir>/scripts/measure_ready.py" run-state <file>` with a `--session` for every side
 session this session started (`list_sessions`, finished ones too) and a `--card` for every card it
 proposed; a FAIL means add the missing line now. It holds:
+- a `State:` line: "on", or "off at <time> (<why>)" once Orchestrator is turned off (step 8); and
+  an "Off-ramps offered" line, each kind with its time and the user's answer;
 - this session's title and id; the notes folder new briefs name (for `notes_dir: "app"`, the full
   path from this session's instructions, written out); the config path and its SHA-256; the mode;
   the bundle commit this session read the skill at; this session's takeover baseline and the point
   it hands off at (step 8, "The same check for this session"), and a "Context readings" table of
   its own readings (time, tokens, since baseline);
-- one line per side session: row, title, id, worktree, the files it owns (step 2.2, plus any granted
+- one line per side session: row, title, id, worktree and every other worktree it made (a batch
+  row's, a rebase or a negative-control scratch copy, from its READY note), the files it owns (step 2.2, plus any granted
   since: step 4), any row it is stacked with, the notes folder its brief names, its brief's path,
   its latest note's path, the row's carry-forward file if it is worked in chunks (step 8), and its
   state (running, waiting on a card, stood down, finished);
@@ -335,17 +360,19 @@ This session's id: read it at once from `get_session("self")` (its `sessionId`) 
 file before anything else, so a coordinator that only resumed inherited side sessions still records
 it and its own successor can resume from files. Without that tool, read it from the `startedBy` of
 the first side session this session starts (`list_sessions` leaves out the calling session), and
-write "unknown" until then: a successor then cannot match the id and stops for the typed command. Address
+write "unknown" until then: a successor then cannot match the id and asks the takeover card. Address
 every side session and predecessor by id, never by a title or a `linked: true` search: a detached
 session drops out of that search.
 
-**Resuming a run.** A coordinator taking over a run (a successor, or a new session the user starts
-to continue one) reads the predecessor's run-state file first (its carry-on block names it) and
+**Resuming a run.** A coordinator taking over a run (a successor, a new session the user starts
+to continue one, or the user re-entering /orchestrator after turning it off, which sets `State:`
+back to on) reads the predecessor's run-state file first (its carry-on block names it) and
 replaces step 0 with a short form: the inherited side sessions and their state, the cards still
 showing (which to click, which not), and what changed since the predecessor's last still point.
-Its first line is the mode and how to change it, and its second the project hooks line, as in
-step 0. The user's earlier yes covers the inherited rows and the unchanged config; new rows, a changed
-config or a change of mode still need the full step 0. Then:
+Its first line is the status line, its second how to change the mode, and its third the project
+hooks line, as in step 0. The user's earlier yes covers the inherited rows and the unchanged config;
+new rows, a changed config or a change of mode are each asked as a card ("Resuming from files").
+Then:
 - **Stand the predecessor down first.** Once the parent and config checks pass ("Resuming from
   files"), before re-pointing anyone, send the predecessor one line by id: "You are stood down: <title> (<id>) coordinates this run from now;
   act on nothing more, and pass anything that reaches you to that id." Record it in the run-state file.
@@ -369,12 +396,13 @@ config or a change of mode still need the full step 0. Then:
 **Resuming from files (no typed /orchestrator).** A session that took over under the exception at
 the top of this file has only the earlier yes, so it resumes only what that yes covers: the
 inherited rows, the same config (its SHA-256 equals the one the predecessor recorded) and the same
-mode. Stop, say which condition failed, and ask the user to type /orchestrator when any of these
-holds: a new row would start; the config changed or its hash cannot be compared; the mode would
-change; the run-state file cannot be read; or, when another session started this one, the
-coordinator id the file records is "unknown" or differs from this session's `parentSessionId`. Any
-doubt means stop. Until the user types the command, keep to the resume
-steps above and record what arrives; start nothing new.
+mode. Anything else is a card naming what it approves, never "type /orchestrator"
+(`references/questions.md`, "Cards that replace the typed command"): a new row, a changed config or
+one whose hash cannot be compared, and the takeover card first when this session cannot prove it
+belongs (the run-state file cannot be read, its `State:` line says off, or the coordinator id it
+records is "unknown" or differs from this session's `parentSessionId`). The user's plain "I'm
+leaving" and "I'm back" change the mode. Any doubt means ask. Until a card is answered yes, keep to
+the resume steps above and record what arrives; start nothing new.
 
 *Why:* without the file, successor coordinators lost their predecessor's id, notes folder and cards.
 Evidence: `references/history.md`.
@@ -437,12 +465,20 @@ chunk per brief unless that cost, times the chunks planned, fits below a side se
 point. *Why:* in one run every builder spent 184k to 233k tokens on one chunk against briefs that
 planned two or three, so each extra chunk cost a successor and a limit raise (11/30/2026).
 
+**Off-ramps sit on the costly cards:** the next side session on the same row, the coordinator's
+hand-off (step 8), "Before you leave", and all approved work finished, with measured cost, once per
+kind of point (`references/questions.md`, "Off-ramps").
+
 **Every brief from the template, then checked.** Build each brief, a successor's included, from
 `references/brief.md`, never by copying an earlier brief: carry over only the row's own blocks (row,
 files, base, what to read first, open items). Write it to `<notes folder>/<short name>-BRIEF.md` and
 run `python3 -I "<skill dir>/scripts/measure_ready.py" brief <that file>` before its start or card.
 A FAIL means rebuild it from the template; never patch the named lines in. *Why:* 11 of 12 briefs in
 the 11/26-27/2026 run were copied from older ones and lacked a line the template had gained.
+
+**The skill changes under a running side session** (the bundle commit moves mid-run): record the
+new commit and check each running brief against it; `references/brief.md` says what to send a
+running session whose brief now fails (never restart it for that).
 
 **Cap on running side sessions.** At most `limits.max_running_sessions` (default 3) side sessions
 work at once, of every kind: build, design and read-only rows and successors. A batch counts as one
@@ -472,7 +508,10 @@ refuses").
 
 - Do not poll. Side sessions report when they end a turn. The one exception is the timer in step
   4a, which catches the session that never will.
-- A side session's "still waiting" or progress turn gets one line, or none.
+- **A routine wake gets one line** (a progress or "still waiting" turn, or a notice that a side
+  session ended a turn with no note or question) and one command, `timer_check.py --quick`: the
+  timer is alive and the bundle is the recorded commit (a moved one is said at once). Full checks
+  run on the timer and on READY notes. *Why:* each wake re-reads the whole conversation (12/01/2026).
 - **A follow-up for a side session goes to that session** (`SendMessage` to its id): it has the
   context, unless the successor trigger in step 8 fires or step 4a calls for a successor; then it
   goes to a successor. Never start a new session to finish or fix another's row for any other
@@ -501,17 +540,24 @@ morning file's "Stalled or failed" section in away mode.
 
 **The timer.** While any side session is running, keep one wake-up pending: a background command
 the harness re-invokes you from when it exits (for example, a background shell command that waits
-`check_interval_minutes`, default 30, and exits). Each time it fires, run the checks below,
-this session's own context reading (step 8), and, from `checkpoint_from_tokens`, look for a STEP line
-in the run-state file's Log since the last firing (none: write the step now), then start the next
-timer. Stop the timer when no side
+`check_interval_minutes`, default 30, and exits). Each time it fires, run the checks below in one
+command, `python3 -I "<skill dir>/scripts/timer_check.py"` with the run-state file, the config and
+the same `--session`, `--card` and `--row` arguments its parts take (it runs the run-state, file,
+load, slot, simulator and bundle checks and prints a five-line summary; `--verbose` when a line needs
+its detail); then the stall check (`list_sessions`), this session's own context reading (step 8),
+and, from `checkpoint_from_tokens`, look for a STEP line in the run-state file's Log since the last
+firing (none: write the step now). Then start the next timer. **Set it from the side sessions' own
+estimates:** when every running side session has said how long its current step takes (the brief
+asks for this when it waits on a background job), wait that long plus 5 minutes instead of
+`check_interval_minutes`, never longer than `stall_minutes`. Stop the timer when no side
 session is running. The timer cannot act while a card is open ("While side sessions run, a card
 stops the run").
 
 **Check the timer at the start of every turn.** A restart of the app or of this session ends
 background commands without a word, so the timer can be gone while side sessions still run. Start
 each timer so that it first writes its own process id to `<notes folder>/<short name>-timer.pid`,
-and at the start of every turn while a side session is running, check it with `kill -0 $(cat …)`.
+and at the start of every turn while a side session is running, check it (`timer_check.py --quick`
+reads that file with `kill -0`).
 If it is gone: write the time and "timer lost" in the run-state file, re-measure every running side
 session at once (its last activity, its notes, `build_slot.py status`, its processes), send one line
 to each whose background run or monitor ended without a result, and start a new timer. *Why:* on
@@ -553,7 +599,8 @@ reads `git status` only and never writes a worktree or its index. Act on what it
 **What counts as stalled**, measured with `list_sessions` (state and `lastActivityAt`) and the
 notes folder:
 - **Hung:** working, with no activity for `stall_minutes` (default 60).
-- **Ended without a note:** idle, no READY note, and its last turn was not a question to you.
+- **Ended without a note:** idle, no READY note, and its last turn was not a question to you, nor a
+  wait on a background job it named, until that job's stated length plus `stall_minutes` has passed.
 - **Gone:** stopped, errored, or missing from `list_sessions`.
 
 **What to do, in order, at most once per check:**
@@ -589,7 +636,11 @@ limits:
 - `max_run_hours` since step 0 (default 10);
 - the account's plan usage at `stop_starting_at_plan_pct` (default 90), read with `get_usage`
   (off when that tool is missing; step 0 said so).
-A stalled row never extends a limit.
+A stalled row never extends a limit. **The away budget** the user set on the "Before you leave"
+card (a time, or a number of further side sessions, whichever comes first) is a limit of its own,
+and the one that does not ask: reaching it turns Orchestrator off (step 8), with a line in the
+morning file (`references/morning-file.md`). A budget above a config limit raises that limit for
+this away stretch; record it on the Limits line.
 
 **Two checks that hold a start without ending the run.** Before each `start_session`:
 - **Running-session cap** (step 3): `max_running_sessions` side sessions already working
@@ -667,6 +718,9 @@ At each landing, also:
    say which held it.
 5. **To do at landing.** Do each "To do at landing" line the run-state file holds for this row (a
    promised bug-echo card goes up with this landing), then remove it.
+6. **The row's chain worktrees.** Check each worktree the row's chain made with `measure_ready.py
+   discard-check`, and offer those that pass for discard, holding the rest (`references/archive.md`,
+   "A row's chain worktrees").
 
 ### 7. Decisions
 
@@ -826,7 +880,9 @@ start it; after a compaction, read the run-state file first. *Why:* a coordinato
 points ran past its hand-off point and its ceiling and was compacted (11/26/2026). Evidence:
 `references/history.md`. Past baseline + `coordinator_successor_after_takeover_tokens` (or
 `coordinator_successor_hard_ceiling_tokens`, if that comes first), or after a compaction, bring the
-run-state file up to date, hand off through carry-on and tell the user which session to talk to.
+run-state file up to date, hand off through carry-on and tell the user which session to talk to. In
+present mode ask first, on the hand-off card with its off-ramp ("Hand off" or "Turn Orchestrator
+off", with the measured takeover cost); away mode hands off within the away budget.
 Name the run-state file's full path in the carry-on block, and open the successor's brief (its first
 message) with it: that is what lets the successor resume without the typed command (the exception at
 the top of this file; step 0a). Past `coordinator_successor_hard_ceiling_tokens`, start nothing new;
@@ -863,9 +919,16 @@ the four checks, the path search, the safe and held lists and the worktree disca
 when the first side session finishes. Archive only after the user approves that session by name, and
 report it in one line.
 
-End of run: every row is recorded or has a morning-file line; the board is current; no process is
-left running. Then report: rows done, rows skipped and why, every write made, every decision waiting.
-If this session itself should hand off, use carry-on.
+**Turning Orchestrator off.** Three things turn it off: the user's word, an off-ramp they accept, or
+a limit that does not ask (the away budget). Never otherwise, and never in the middle of a step:
+start nothing more; send each running side session one line by id to finish its current step, write
+its READY note and stop; record what arrives (steps 5 and 6); withdraw this session's unclicked
+cards; stop the timer and any scheduled wake; set the run-state file's `State:` line to "off at
+<time> (<why>)". Then report: rows done, rows skipped and why, every write made, every decision
+waiting, the board current, no process left running, and end with the restart line: "Your progress
+is saved; re-enter /orchestrator to pick it back up." In away mode the same goes in the morning file.
+"Pause this task, keep Orchestrator on" is not this: that row waits for the user's word to resume,
+and the rest go on. If this session itself should hand off instead, use carry-on.
 
 ## History and revisits
 

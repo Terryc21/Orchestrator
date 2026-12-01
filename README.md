@@ -55,6 +55,11 @@ over.
 - **Two modes.** Present: you are here, and decisions are asked as they come up. Away ("overnight",
   "while I'm away"): nothing is asked, only rows you approved before leaving run, and every decision
   waits for you in one morning file.
+- **On until you turn it off.** You type `/orchestrator` once. It stays on through every reply and
+  every hand-off, and each reply's first line says so. Anything new is asked as a yes/no card, never
+  by asking you to type the command again. At the costly moments (the next part of a task, a
+  hand-off, leaving it on overnight) the card shows what it has cost so far and offers to turn it
+  off; before you leave, you choose a time or a number of sessions after which it turns itself off.
 
 ---
 
@@ -71,7 +76,7 @@ These bind the coordinator and every side session, whatever a side session's rep
 - It never tags, deploys, flips a feature flag, or writes secrets.
 - It never starts itself. Only you start a run, by typing `/orchestrator`. The one exception is a
   coordinator taking over a run you already approved, which resumes from its predecessor's file and
-  stops for the command if anything new would start.
+  asks you with a card if anything new would start.
 
 ---
 

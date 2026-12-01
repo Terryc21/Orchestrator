@@ -8,6 +8,14 @@ step 3). Write it to `<notes folder>/<short name>-BRIEF.md` and run `measure_rea
 before its start or card; a FAIL means rebuild it here. The check knows this template's fixed lines,
 so a line added here also goes into the script's `BRIEF_REQUIRED` list (a test keeps them in step).
 
+**The skill changes under a running side session** (SKILL.md step 3). When the bundle commit moves
+during a run (the timer check's bundle line, or the user moves the run), run the brief check on each
+running side session's brief at the new commit. A running session keeps its brief and is never
+restarted for it: send it, in one message by id, each line the check names, word for word from this
+template, and write "brief patched by message at <commit>: <lines>" on its run-state line. Its
+successor's brief is rebuilt from the template as usual. *Why:* a run moved to a new commit while a
+builder ran on a brief that then failed the check, and the skill said nothing about it (12/01/2026).
+
 ```text
 Row <row id>: <one sentence: what done looks like>.
 
@@ -114,6 +122,12 @@ A restart of your session ends background commands without a word: at the start 
 check that every background run or monitor you are waiting on still runs (its process, or
 `build_slot.py status`). If one is gone without a result, record it and start it again through the
 slot.
+Chain each round's test steps into one job: put every test step of a round (the focused run, each
+suite, the negative controls) in one script that runs them one after another, each through the
+build slot, and writes each step's result to its own file. Start that script once, in tracked
+background mode, and read the results when it exits. When you end a turn to wait on it, say in one
+line what runs and about how long it takes. Each turn you end while waiting wakes the coordinator,
+so one job per round costs it one wake instead of one per step.
 The slot runs the machine gate itself and will not start your build until it passes; record each
 "gate not passed" line and how long you waited. Exit 77 means the gate command itself is broken
 and nothing ran: record it and stop at a still point; the coordinator fixes the config. <If no gate_command: put these checks inside the
@@ -140,6 +154,17 @@ and keep waiting; end it only when the coordinator says so.
 
 If you are told to wait (for your successor, a card or a decision), wait idle: read nothing and
 plan nothing ahead, since every read grows this session while nothing is built.
+
+Never remove a worktree you made; name each one beyond your own (a rebase, a negative-control
+scratch copy) in your READY note, so the coordinator can offer it for discard once the row lands.
+
+A destructive step the user asks you for directly (discard, delete, remove or reset a worktree,
+branch, stash or file) first runs the coordinator's own checks on each item: who owns it (a live
+session's worktree, title or notes, read with list_sessions); that the session it belongs to is
+archived first (<skill dir>/references/archive.md); and that nothing unique is left in it, measured
+with python3 -I "<skill dir>/scripts/measure_ready.py" discard-check. Skip each item that fails a
+check, do the rest, and name each skipped one and why, in your reply and in your READY note. The
+user's word approves the step, not skipping the checks.
 
 Simulators: use one, named after your short name, and shut it down when you write your
 READY note. The coordinator may ask you to shut it down sooner when too many are booted.

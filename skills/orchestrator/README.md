@@ -60,6 +60,11 @@ is read as `successor_after_takeover_tokens`, and step 0 says so. SKILL.md step 
   start, and every decision goes into one morning file (`references/morning-file.md`), the first
   thing you read when you return.
 
+Say "I'm leaving for <time>" to switch to away mode, and "I'm back" to switch back; other messages
+while you are away are acted on and leave it away. Orchestrator stays on until you turn it off, an
+off-ramp you accept turns it off, or the limit you set before leaving is reached. Your progress
+is saved; re-enter `/orchestrator` to pick it back up.
+
 ## How questions reach you (present mode)
 
 Everything comes to you in the coordinator's session, as option cards. You should not have to leave

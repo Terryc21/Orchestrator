@@ -7,6 +7,7 @@
   measure_ready.py run-state RUN_STATE --session ID [--session ID ...] [--card TASK_ID ...]
   measure_ready.py overlap --row LABEL WORKTREE [OWNED ...] [--row ...] [--stack A,B] [--ignore GLOB]
                            [--config CONFIG]
+  measure_ready.py discard-check WORKTREE --ref REF [--base COMMIT] [--patch PATCH ...] [--ignore GLOB]
 
 check reads the note and measures what it claims, printing one line per check:
   PASS / FAIL  a claim measured now (exit 1 if any FAIL; exit 3 if nothing at all passed)
@@ -71,6 +72,18 @@ missed one (finding 5, 11/30/2026):
   cards        FAIL names each --card task id the file does not contain
 Exit 1 on any FAIL.
 
+discard-check says whether a worktree of a landed row's chain (a builder's, a rebase, a
+negative-control scratch copy) holds anything that exists nowhere else, before it is offered for
+discard (SKILL.md step 6, item 6; R3-4, 12/01/2026). Every file the worktree changed since its base
+(committed on its branch or not, untracked included) is compared by content:
+  on-main      PASS: the file's content equals REF's (the remote's main), or both lack it
+  in-patch     PASS: the content equals what the recorded patches, applied in order on --base (default:
+               the merge base of HEAD and REF), produce
+  unique       FAIL: neither; the file is work found nowhere else, so the worktree is held
+  size         INFO: the worktree's size on disk
+Exit 0 when nothing is unique (a candidate for discard), 1 when anything is (held), 2 on a usage
+error. The patches are applied in a temporary index and object folder, never the repository's.
+
 Every git call here is read-only: git runs with --no-optional-locks, so even git status does not
 refresh a side session's index.
 """
@@ -117,6 +130,11 @@ BRIEF_REQUIRED = [
     "Measure it before your first change",
     'never with a shell "&": only a tracked run reports its end to you',
     "wait idle: read nothing and plan nothing ahead",
+    "Chain each round's test steps into one job",
+    "say in one line what runs and about how long it takes",
+    "name each one beyond your own",
+    "A destructive step the user asks you for directly",
+    "name each skipped one and why",
 ]
 PLACEHOLDER = re.compile(r"<[^<>\n]{1,80}>")
 # Fields the side session fills, or that stay literal in the batch paragraph's per-row commands.
@@ -473,6 +491,82 @@ def overlap(a):
     return 0
 
 
+def discard_check(a):
+    wt = a.worktree
+    if not os.path.isdir(wt):
+        report("FAIL", "worktree", f"{wt}: missing")
+        return 1
+    try:
+        git(wt, "rev-parse", "--verify", "--quiet", a.ref + "^{commit}")
+    except subprocess.CalledProcessError:
+        report("FAIL", "ref", f"{a.ref}: not found in {wt} (fetch first)")
+        return 1
+    except OSError as e:
+        report("FAIL", "worktree", f"{wt}: {e}")
+        return 1
+    base = a.base or git(wt, "merge-base", "HEAD", a.ref).decode().strip()
+    changed = set(git(wt, "diff", "--name-only", "-z", base).decode("utf-8", "surrogateescape").split("\0"))
+    changed |= {path for code, path, _ in status_entries(wt) if code == "??"}
+    changed = sorted(p for p in changed if p and not matches(p, a.ignore))
+
+    def blob_at(tree_ish, path, env=None):
+        r = subprocess.run(["git", "--no-optional-locks", "-C", wt, "ls-tree", "-z", tree_ish, "--", path],
+                           capture_output=True, env=env)
+        out = r.stdout.decode("utf-8", "surrogateescape").split("\t", 1)[0].split()
+        return out[2] if len(out) == 3 else None
+
+    def blob_of_file(path):
+        full = os.path.join(wt, path)
+        if not os.path.isfile(full):
+            return None
+        return git(wt, "hash-object", "--no-filters", "--", full).decode().strip()
+
+    patched = None
+    tmp = None
+    if a.patch:
+        import shutil
+        import tempfile
+        tmp = tempfile.mkdtemp(prefix="discard-check-")
+        common = git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir").decode().strip()
+        env = dict(os.environ, GIT_INDEX_FILE=os.path.join(tmp, "index"),
+                   GIT_OBJECT_DIRECTORY=os.path.join(tmp, "objects"),
+                   GIT_ALTERNATE_OBJECT_DIRECTORIES=os.path.join(common, "objects"))
+        os.makedirs(env["GIT_OBJECT_DIRECTORY"])
+        try:
+            run = lambda *args: subprocess.run(["git", "--no-optional-locks", "-C", wt, *args],
+                                               capture_output=True, env=env, check=True)
+            run("read-tree", base)
+            for patch in a.patch:
+                run("apply", "--cached", os.path.abspath(patch))
+            patched = run("write-tree").stdout.decode().strip()
+        except subprocess.CalledProcessError as e:
+            report("FAIL", "patch", f"the patches do not apply on {base[:12]}: "
+                   f"{e.stderr.decode(errors='replace').strip()[:160]}")
+            shutil.rmtree(tmp, ignore_errors=True)
+            return 1
+        patch_env = env
+    unique = 0
+    for path in changed:
+        mine = blob_of_file(path)
+        if mine == blob_at(a.ref, path):
+            report("PASS", "on-main", path)
+        elif patched and mine == blob_at(patched, path, patch_env):
+            report("PASS", "in-patch", path)
+        else:
+            unique += 1
+            report("FAIL", "unique", path)
+    if tmp:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+    if not changed:
+        report("PASS", "on-main", "the worktree changed nothing since its base")
+    size = subprocess.run(["du", "-sh", wt], capture_output=True, text=True).stdout.split("\t")[0].strip()
+    report("INFO", "size", f"{wt}: {size or 'unmeasured'}")
+    print(f"---- {unique} unique, {len(changed) - unique} carried: "
+          + ("held" if unique else "a candidate for discard"))
+    return 1 if unique else 0
+
+
 def squash(text):
     return " ".join(text.split())
 
@@ -621,6 +715,13 @@ def main():
                    help="leave out matching paths, e.g. files the worktree setup adds: "
                         "\".claude/*\" or the folder \".claude/\"")
     o.add_argument("--config")
+    dc = sub.add_parser("discard-check")
+    dc.add_argument("worktree")
+    dc.add_argument("--ref", required=True, help="the remote's main, e.g. origin/main (fetch first)")
+    dc.add_argument("--base", help="the commit the patches apply on (default: merge base of HEAD and REF)")
+    dc.add_argument("--patch", action="append", default=[], help="a recorded patch, in landing order")
+    dc.add_argument("--ignore", action="append", default=[], metavar="GLOB",
+                    help="leave out matching paths, e.g. \".claude/\" or \"build/\"")
     rs = sub.add_parser("run-state")
     rs.add_argument("run_state")
     rs.add_argument("--session", action="append", default=[], metavar="ID",
@@ -628,6 +729,8 @@ def main():
     rs.add_argument("--card", action="append", default=[], metavar="TASK_ID",
                     help="a card this coordinator proposed")
     a = p.parse_args()
+    if a.cmd == "discard-check":
+        return discard_check(a)
     if a.cmd == "run-state":
         return run_state(a)
     if a.cmd == "overlap":
