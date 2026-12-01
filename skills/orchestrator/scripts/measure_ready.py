@@ -4,6 +4,7 @@
   measure_ready.py check NOTE [--config CONFIG] [--no-fingerprint]
   measure_ready.py worktree-hash WORKTREE
   measure_ready.py brief BRIEF
+  measure_ready.py run-state RUN_STATE --session ID [--session ID ...] [--card TASK_ID ...]
   measure_ready.py overlap --row LABEL WORKTREE [OWNED ...] [--row ...] [--stack A,B] [--ignore GLOB]
                            [--config CONFIG]
 
@@ -28,6 +29,10 @@ Checks:
                from the scale (config `likelihood_levels`, else references/likelihood.md's words);
                FAIL names each row that does not. A clean table reports INFO, not PASS, so it never
                turns an otherwise unmeasured note into a pass
+  checkpoint   INFO only: the context reading at which the side session first wrote its checkpoint
+               file (the note's "checkpoint first written at <tokens>") against the config's
+               checkpoint_from_tokens (default 200000); says how late it was, or that the note
+               reached the figure without naming one (R1-d, 11/30/2026)
 
 Not checked here (stay manual, step 5): whose a running process is, and claims about code.
 
@@ -57,6 +62,14 @@ from an earlier one cannot miss a line the template gained since:
                SKILL.md words it now (a brief copied from an older brief carries an older list)
 Exit 1 on any FAIL. Before 11/27/2026, 11 of 12 successor briefs copied from older briefs lacked the
 READY-by-SendMessage paragraph.
+
+run-state checks that a coordinator's run-state file names every session it started and every
+card it proposed (SKILL.md step 0a), so a successor's overlap check is not built from a file that
+missed one (finding 5, 11/30/2026):
+  sessions     FAIL names each --session id (from list_sessions: every side session this
+               coordinator started, finished ones included) the file does not contain
+  cards        FAIL names each --card task id the file does not contain
+Exit 1 on any FAIL.
 
 Every git call here is read-only: git runs with --no-optional-locks, so even git status does not
 refresh a side session's index.
@@ -101,10 +114,13 @@ BRIEF_REQUIRED = [
     'put the hash in the note\'s "Worktree fingerprint" line',
     "send your coordinator the note's path in one line with SendMessage, by its id",
     "Do not rely on your turn ending to tell it",
+    "Measure it before your first change",
+    'never with a shell "&": only a tracked run reports its end to you',
+    "wait idle: read nothing and plan nothing ahead",
 ]
 PLACEHOLDER = re.compile(r"<[^<>\n]{1,80}>")
 # Fields the side session fills, or that stay literal in the batch paragraph's per-row commands.
-SIDE_SESSION_FIELDS = {"<your command>", "<your worktree>", "<row>"}
+SIDE_SESSION_FIELDS = {"<your command>", "<your worktree>", "<row>", "<the new commit>"}
 BRIEF_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
                               "references", "brief.md")
 SKILL_MD = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "SKILL.md")
@@ -291,6 +307,12 @@ def check_hash_list(path, worktree):
         detail += f"; changed: {', '.join(changed[:5])}"
     if missing:
         detail += f"; missing: {', '.join(missing[:5])}"
+    if missing and len(missing) == len(entries):
+        # Every entry missing usually means the list was written relative to some other folder
+        # (11/27-28/2026: entries relative to an evidence subfolder read "missing" while
+        # shasum -c gave 18/18 OK). Say how entries resolve, so the side session fixes its list.
+        detail += ("; no entry was found: write each entry as an absolute path, or relative to "
+                   "the note's worktree or to the list's own folder " f"({os.path.dirname(path)})")
     report("FAIL" if changed or missing else "PASS", "hash list", detail)
 
 
@@ -515,6 +537,46 @@ def brief(a):
     return 1 if fails else 0
 
 
+DEFAULT_CHECKPOINT_FROM_TOKENS = 200000
+CHECKPOINT_AT = re.compile(r"checkpoint first written at:?\s*([\d,]+)", re.IGNORECASE)
+CONTEXT_NOW = re.compile(r"\bnow\s+([\d,]+)")
+
+
+def info_checkpoint(text, cfg):
+    """INFO only: whether the side session started its checkpoint file near the configured figure.
+    Readings are taken at steps, so a first write somewhat past the figure is normal; the
+    coordinator judges how late is too late."""
+    figure = cfg.get("checkpoint_from_tokens") or DEFAULT_CHECKPOINT_FROM_TOKENS
+    m = CHECKPOINT_AT.search(text)
+    if m:
+        at = int(m.group(1).replace(",", ""))
+        late = at - figure
+        report("INFO", "checkpoint", f"first written at {at:,} (figure {figure:,})"
+               + (f": {late:,} past the figure" if late > 0 else ""))
+        return
+    ctx = next((line for line in text.splitlines() if "**Context:**" in line), "")
+    now = CONTEXT_NOW.search(ctx)
+    if now and int(now.group(1).replace(",", "")) >= figure:
+        report("INFO", "checkpoint", f"context reached {now.group(1)} (figure {figure:,}) but the "
+               "note does not say when its checkpoint file was first written")
+
+
+def run_state(a):
+    with open(a.run_state, encoding="utf-8") as f:
+        text = f.read()
+    for kind, ids in (("sessions", a.session), ("cards", a.card)):
+        if not ids:
+            continue
+        missing = [i for i in ids if i not in text]
+        report("FAIL" if missing else "PASS", kind,
+               f"{len(ids) - len(missing)} of {len(ids)} named"
+               + (f"; not in the file: {', '.join(missing)}" if missing else ""))
+    if not results:
+        print("---- nothing to compare: pass --session or --card")
+        return 3
+    return 1 if "FAIL" in results else 0
+
+
 def check(a):
     with open(a.note, encoding="utf-8") as f:
         text = f.read()
@@ -523,6 +585,7 @@ def check(a):
     check_worktree(text)
     check_fingerprint(text, cfg, a.no_fingerprint)
     check_likelihood(text, cfg)
+    info_checkpoint(text, cfg)
     info_processes(cfg)
     info_slots(a.config)
     stamp = time.strftime("%m/%d/%Y %H:%M:%S %Z", time.localtime(os.stat(a.note).st_mtime))
@@ -558,7 +621,15 @@ def main():
                    help="leave out matching paths, e.g. files the worktree setup adds: "
                         "\".claude/*\" or the folder \".claude/\"")
     o.add_argument("--config")
+    rs = sub.add_parser("run-state")
+    rs.add_argument("run_state")
+    rs.add_argument("--session", action="append", default=[], metavar="ID",
+                    help="a side session this coordinator started (list_sessions), finished ones too")
+    rs.add_argument("--card", action="append", default=[], metavar="TASK_ID",
+                    help="a card this coordinator proposed")
     a = p.parse_args()
+    if a.cmd == "run-state":
+        return run_state(a)
     if a.cmd == "overlap":
         return overlap(a)
     if a.cmd == "brief":

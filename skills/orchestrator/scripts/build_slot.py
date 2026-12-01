@@ -39,7 +39,11 @@ Abort (off unless --abort-at-pressure-level is set). While the command runs, mem
 read every WATCH_SECONDS. If it stays at or above the level for --abort-after-seconds, the command's
 whole process group gets SIGTERM, then SIGKILL after --abort-grace-seconds. Nothing else is ever
 signalled. A reading below the level resets the count; an unreadable reading leaves the build
-running.
+running and is said once, and the watch keeps reading (it says so again when a reading returns).
+
+A gate that passes while saying it could not take a reading (machine_gate.py prints
+"... unmeasured" on stderr) is reported here as "gate passed without measuring: ..." and kept
+in the wait record, so the side session can put it in its READY note.
 
 Exit codes: the command's own code (128+N if signal N ended it); 75 when no slot came free or the
 gate never passed in time; 76 when the build was stopped under memory pressure; 77 when the gate
@@ -48,8 +52,11 @@ exits 75, 76 or 77 passes that code through; the "build_slot:" lines on stderr s
 
 Waits. Every run appends one JSON line to DIR/waits.jsonl: its label, when it asked, how many
 waiters were ahead of it then, how long it waited for a slot and how long for the gate, how many gate checks failed and the last reason given,
-which slot it took, the outcome (ran, timeout, gate-broken) and the build's exit code and length.
-`waits` prints the last N records (default 20), one per line. A record that cannot be written is
+which slot it took, the outcome (ran, timeout, gate-broken, aborted, interrupted), any reading the
+gate could not take, and the build's exit code and length. A wrapper ended by a signal it can catch
+(SIGINT, SIGTERM, SIGHUP) records "interrupted", whether it was waiting or building; a SIGKILL
+leaves no record. `waits` prints the last N records (default 20), one per line, with the waiters
+ahead at the ask and the slot taken. A record that cannot be written is
 reported on stderr and never stops a build.
 
 Test hooks (environment): BUILD_SLOT_POLL_SECONDS (default 10), BUILD_SLOT_GATE_RETRY_SECONDS (30),
@@ -69,6 +76,13 @@ WAIT_TIMEOUT = 75
 ABORTED = 76
 GATE_BROKEN = 77
 BROKEN_GATE_CODES = {2, 126, 127}
+CAUGHT_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+class Interrupted(Exception):
+    def __init__(self, signum):
+        super().__init__(signum)
+        self.signum = signum
 POLL_SECONDS = float(os.environ.get("BUILD_SLOT_POLL_SECONDS", "10"))
 GATE_RETRY_SECONDS = float(os.environ.get("BUILD_SLOT_GATE_RETRY_SECONDS", "30"))
 WATCH_SECONDS = float(os.environ.get("BUILD_SLOT_WATCH_SECONDS", "15"))
@@ -234,7 +248,10 @@ def run_gate(gate):
         say("gate timed out; treating as not passed")
         return "fail", "gate timed out"
     if r.returncode == 0:
-        return "pass", ""
+        # A pass can still carry readings the gate could not take (finding 27, 11/30/2026):
+        # machine_gate.py notes them as "unmeasured" and passes; keep them so they are reported.
+        return "pass", "; ".join(line.strip() for line in (r.stdout + r.stderr).splitlines()
+                                 if "unmeasured" in line)
     reasons = "; ".join(line.strip() for line in (r.stdout + r.stderr).splitlines() if line.strip())
     if r.returncode in BROKEN_GATE_CODES:
         say(f"gate command is broken (exit {r.returncode}): {reasons or 'no output'}")
@@ -282,9 +299,13 @@ def watch(child, opts, signal_group):
         level = pressure_level()
         if level is None:
             if not unreadable_said:
-                say("memory pressure unreadable; the build runs without the abort watch")
+                say("memory pressure unreadable; the abort watch keeps trying, but cannot stop "
+                    "this build while the reading fails")
                 unreadable_said = True
             continue
+        if unreadable_said:
+            say(f"memory pressure readable again (level {level}); the abort watch is on")
+            unreadable_said = False
         if level < opts["abort_at_pressure_level"]:
             if high_since is not None:
                 say(f"memory pressure back to {level}; carrying on")
@@ -354,8 +375,15 @@ def run(args):
         log_wait(opts["lock_dir"], rec)
 
     os.makedirs(opts["lock_dir"], exist_ok=True)
-    ticket = enqueue(opts["lock_dir"], args.label, asked_text)
+
+    def interrupt_wait(signum, _frame):
+        raise Interrupted(signum)
+
+    for signum in CAUGHT_SIGNALS:
+        signal.signal(signum, interrupt_wait)
+    ticket = None
     try:
+        ticket = enqueue(opts["lock_dir"], args.label, asked_text)
         rec["ahead_at_ask"] = ahead_of(opts["lock_dir"], ticket)
         while True:
             fd, slot_no, waited = acquire(opts["lock_dir"], opts["slots"], deadline, args.label, ticket)
@@ -371,6 +399,9 @@ def run(args):
             verdict, reasons = run_gate(opts["gate"])
             if verdict == "pass":
                 rec["gate_wait_s"] += time.time() - gate_started
+                if reasons:
+                    rec["gate_unmeasured"] = reasons
+                    say(f"gate passed without measuring: {reasons}; record this in your READY note")
                 break
             release(fd)  # the ticket stays: a failing gate keeps this run's place in the line
             if verdict == "broken":
@@ -387,10 +418,17 @@ def run(args):
                 return WAIT_TIMEOUT
             time.sleep(GATE_RETRY_SECONDS)
             rec["gate_wait_s"] += time.time() - gate_started
+    except Interrupted as e:
+        # Finding 28 / R1-c (11/30/2026): an interrupted run left no record, so slot answers
+        # undercounted. A held slot (fd) is a kernel lock and goes with this process.
+        say(f"interrupted by signal {e.signum} while waiting; nothing was run")
+        finish("interrupted", signal=e.signum)
+        return 128 + e.signum
     finally:
         dequeue(ticket)  # the build starts now (or nothing runs): the next waiter is first
 
     child = None
+    stopped_by = []
 
     def signal_group(signum):
         try:
@@ -399,11 +437,12 @@ def run(args):
             pass
 
     def forward(signum, _frame):
+        stopped_by.append(signum)
         if child and child.poll() is None:
             signal_group(signum)
 
-    signal.signal(signal.SIGINT, forward)
-    signal.signal(signal.SIGTERM, forward)
+    for signum in CAUGHT_SIGNALS:
+        signal.signal(signum, forward)
     try:
         # Its own process group, so a stop reaches its helpers. The lock fd is not passed on, so a
         # long-lived helper that outlives the build cannot hold the slot by holding the fd.
@@ -417,7 +456,9 @@ def run(args):
         else:
             code, aborted = child.wait(), False
         code = 128 - code if code < 0 else code
-        finish("aborted" if aborted else "ran", exit=code, build_s=round(time.time() - build_started, 1))
+        outcome = "aborted" if aborted else ("interrupted" if stopped_by else "ran")
+        extra = {"signal": stopped_by[0]} if stopped_by and not aborted else {}
+        finish(outcome, exit=code, build_s=round(time.time() - build_started, 1), **extra)
         return code
     finally:
         release(fd)
@@ -480,10 +521,13 @@ def waits(args):
             r = json.loads(line)
         except ValueError:
             continue
-        print(f"{r.get('asked')} label={r.get('label') or '-'} slot_wait={r.get('slot_wait_s')}s "
+        print(f"{r.get('asked')} label={r.get('label') or '-'} ahead_at_ask={r.get('ahead_at_ask')} "
+              f"slot={r.get('slot')} slot_wait={r.get('slot_wait_s')}s "
               f"gate_wait={r.get('gate_wait_s')}s gate_fails={r.get('gate_fails')} "
               f"outcome={r.get('outcome')}" + (f" exit={r['exit']} build={r.get('build_s')}s" if "exit" in r else "")
-              + (f" last_gate_reason={r['gate_reason']!r}" if r.get("gate_reason") else ""))
+              + (f" last_gate_reason={r['gate_reason']!r}" if r.get("gate_reason") else "")
+              + (f" gate_unmeasured={r['gate_unmeasured']!r}" if r.get("gate_unmeasured") else "")
+              + (f" signal={r['signal']}" if r.get("signal") else ""))
     return 0
 
 

@@ -51,4 +51,12 @@ Promote, change or retire this skill on evidence. At the revisit, check:
   and did the timer's checks keep firing? Did the coordinator's "Context readings" table show it
   handing off at its point? Was any kept worktree removed after an archive, or held by a live brief?
 
+- Rules added 11/30/2026: did any run-state check (`measure_ready.py run-state`) fail, and what was
+  missing? Did a limit ask, and did its reason let the user answer at once? Did a row reach
+  `max_successors_without_landing`? Did a hand-off land at a clean boundary with its carry-on block,
+  and were its cards withdrawn? Did an app restart happen, and did a scheduled wake resume the run?
+  How far behind was the main checkout at each landing, and was it fast-forwarded? Did any gate pass
+  without measuring, or any build slot run end "interrupted"? Did a send's reply get recorded? Did
+  the morning file agree with the run-state file when the user opened it?
+
 Record the answers in `../revisits/<date>.md` before changing the skill.

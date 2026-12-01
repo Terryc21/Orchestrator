@@ -70,8 +70,12 @@ read that file first, then do the same at once: finish the step it names, write 
 "handoff: context" and "compacted since the brief: yes" on its Context line and the checkpoint's
 path in Notes for the coordinator, and stop; your baseline no longer measures this session.
 
-Base: <commit> (the remote's main branch, measured <MM/DD/YYYY HH:MM>). <Stacked on: <patches, each
-with its SHA-256, in landing order> | Not stacked.>
+Base: the remote's main branch when you start (it was <commit> when this brief was written, at
+<MM/DD/YYYY HH:MM>). Measure it before your first change (git ls-remote <remote> <main_branch>) and
+work from what you measure. If it moved, list the files changed since (git diff --name-only <commit>
+<the new commit>): none of yours, carry on from the new base and say so in your READY note; any of
+yours, stop at a still point and send the coordinator one line naming them. <Stacked on: <patches,
+each with its SHA-256, in landing order>; a stacked row keeps <commit> as its base | Not stacked.>
 
 Files you own: <list>. Do not edit any other file. <Shared files, if any: <file>, merged
 mechanically at landing; say so in your READY note.> If your work needs a file not on this list,
@@ -102,7 +106,8 @@ Worktree setup: <config worktree_setup steps, e.g. link an untracked secrets fil
 Builds take turns. Run every build or test command through the build slot, never directly:
   python3 -I "<skill dir>/scripts/build_slot.py" run --config "<absolute path of the project config>" --label "<short name>" -- <your command>
 The config supplies the lock folder, slot count, wait time, gate and memory-pressure abort, so
-nothing needs quoting. Start it as a background command and wait for it to exit: it may wait up to
+nothing needs quoting. Start it with your shell tool's own tracked background mode, never with a
+shell "&": only a tracked run reports its end to you. Wait for it to exit: it may wait up to
 builds.lock_wait_minutes for a slot and then run a long build, both longer than a foreground
 command is allowed to run, and a foreground command cut off by its time limit loses the result.
 A restart of your session ends background commands without a word: at the start of each turn,
@@ -132,6 +137,9 @@ minutes or more and still pass. Never end a build or test you started because it
 never set a monitor that ends one. If a run has printed nothing for 60 minutes, check that its
 process still uses CPU (ps with its process id), send the coordinator one line with what you saw,
 and keep waiting; end it only when the coordinator says so.
+
+If you are told to wait (for your successor, a card or a decision), wait idle: read nothing and
+plan nothing ahead, since every read grows this session while nothing is built.
 
 Simulators: use one, named after your short name, and shut it down when you write your
 READY note. The coordinator may ask you to shut it down sooner when too many are booted.

@@ -29,6 +29,13 @@ else not done that the reader might assume was.>
 The command prints `worktree-hash <hash> files=<n> head=<commit>`; write the hash alone. The
 whole line is also accepted.
 
+A per-file hash list has one `<sha256>  <path>` line per file, each path absolute or relative to
+the worktree or to the list's own folder (never to a subfolder: those entries read "missing").
+
+A patch includes new files with `git diff --no-index /dev/null <file>` (exit 1 means it differs,
+not an error), never `git add -N`: that writes the worktree's index, which changes the worktree
+fingerprint and can carry an intent-to-add entry into a landing commit.
+
 Write every path and hash in backticks, one path and one full hash per line, so the coordinator's
 `measure_ready.py check` can read them. Write each path in full, from `/`: a shortened path
 (`…/name.md`) cannot be measured and fails the check. Compute the worktree fingerprint as your last act, after
@@ -42,12 +49,15 @@ Ids: <decision, handoff, ready ids from the review skill, if any>.
 
 One line per check: the command or tool, its result, and the log path. Include the build gate
 readings before each run, the wait for a build slot before each run (from `build_slot:` lines),
-any build stopped under memory pressure (exit 76) and its rerun,
+any "gate passed without measuring" line (the gate could not take a reading, so it did not check
+it), any build stopped under memory pressure (exit 76) and its rerun,
 and what was left on disk (simulators, build folders) and why.
 
 **Context:** baseline <tokens> (your first `get_usage` reading after the brief's opening reads,
 before your first change); now <tokens> of <window> (measured just before writing this note), so
-<tokens> since baseline; compacted since the brief: <yes | no>; handoff: <context | none>. Write
+<tokens> since baseline; checkpoint first written at <tokens> (the reading just before your first
+checkpoint write) | checkpoint not needed (below the figure); compacted since the brief: <yes | no>;
+handoff: <context | none>. Write
 "handoff: context" when you stopped mid-row past the brief's hard ceiling or after a compaction,
 and say where you stopped in Notes for the coordinator. If the tool is missing or unavailable, write "unmeasured"
 and why. The coordinator uses this to decide whether your next round goes to you or a successor.

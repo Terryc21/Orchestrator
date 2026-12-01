@@ -197,3 +197,42 @@ said "fix all now" on 11/30/2026.
 | `BRIEF_REQUIRED` carries the restart line (finding 20) | `25583d9` added the line to the template but not to the check, against the template's own header; a brief without it passed 2/0 |
 | `/usr/sbin/sysctl` in `build_slot.py` and `machine_gate.py` (finding 21) | With PATH=/usr/bin:/bin the bare name raised ENOENT and the slot printed "memory pressure unreadable; the build runs without the abort watch"; one side session's two slot runs showed that line (whether its PATH was the cause was not measured) |
 | A quiet test run is not a stuck one: never end it for being quiet; report after 60 minutes (finding 22) | A side session's own monitor ended two of its iOS test runs after 10 quiet minutes, about 40 minutes lost; another side session's iOS run was silent 21 minutes and passed |
+
+## Fixes from the revisit of 11/30/2026 (two counted runs on `3796b3f`)
+
+From two runs of one app's coordinators on bundle `3796b3f` (11/30/2026, 06:08 to 20:23), plus the
+findings queued since 11/27. The user decided all 40 items by card on 11/30/2026: "Accept all 7
+(Recommended)", "Accept all 22 (Recommended)", and "Fold x-3 into this batch, defer the other two".
+Answers: `../revisits/2026-11-30.md`.
+
+| Rule | Evidence |
+|---|---|
+| Run-state times come from `date` or a file stamp; "~" only for an event not seen (2) | "~" times drifted up to about 1h40m; three drifts in one window, an "away since 08:4x" against 08:24 |
+| Run-state sections are rewritten, headed "as of" before a hand-off, and checked by `measure_ready.py run-state` (5) | Side-session, card and waiting sections kept old states below HANDOFF blocks in four coordinators; one live file missed three sessions and two cards |
+| Session limits: `max_successors_without_landing` per row, a higher run count, and every ask says why (29, 15) | Five raises in two days (26, 28, 30, 32, 33), all for planned successors on one chunked row that kept landing, each granted at once; one coordinator lowered its count when archiving and reached 15 of 12 |
+| Step 0 states the mode and how to switch it (30) | A bare /orchestrator typed to mean away mode left the run present; the first away stretch did not count |
+| After an app restart, a scheduled wake when the app offers one; a morning-file line for what it interrupted (31) | A restart at 09:12 killed the timer and a side session's build; the run stalled 3 hours until a typed line |
+| Away mode warns about its own hand-off and parked sessions; parked sessions wait idle (32) | A context hand-off and the coordinator's own hand-off card waited 3h31m for a click; a parked session grew 335,307 to 398,419 with nothing built |
+| Hash-list FAIL says how entries resolve (1) | Two notes' lists had entries relative to an evidence subfolder: all "missing" while `shasum -c` gave 18/18 OK |
+| Hand off at the last clean boundary, on a reading, never skipping carry-on (3) | Four coordinators handed off 80k to 240k early, one on an estimate; one skipped carry-on "for lack of budget" |
+| `cards_while_side_sessions_run` (6, with 4) | The user chose "Always cards" on 11/28 against the start-or-send rule |
+| Landings report the main checkout's lag; opt-in fast-forward (7) | The main checkout was 11, then 31 commits behind; checks run there read old code |
+| A hand-off withdraws its own unclicked cards (9) | A card for one row stayed clickable while the successor proposed a second |
+| A predecessor is archived only once its inherited workers are archived or detached (10) | `archive_session` also archives idle children; one coordinator caught it at the moment of archiving |
+| Worktrees are measured read-only; new files via `git diff --no-index` (11) | `git add -N` was run in a worker's worktree twice in two days |
+| A send's approving option carries no "(Recommended)" (12) | The review skill refused the suffixed option; the user clicked twice |
+| A send's reply is recorded through `review.reply_command` (13) | The review status kept "reply not recorded" after the row landed |
+| Step 0 reports whether project hooks are loaded (14) | Worktree sessions showed 0 hook outputs against 66 and 11 in main-checkout sessions |
+| The morning file is rewritten, with an "as of" line (24) | "Nothing landed" after a landing; "Running: 9w" after it stood down |
+| A compaction gets its own Context readings row (25) | A 396,662 compaction appeared nowhere in the file |
+| Promised cards become "To do at landing" lines (26) | A bug-echo card promised "when its fix lands" never came; three candidates waited behind a limit raise |
+| A gate that passes unmeasured says so; the abort-watch message is accurate (27, R1-b) | "CPU idle unmeasured" passed twice in a day without a word; "runs without the abort watch" was printed while the watch kept trying |
+| `waits` prints `ahead_at_ask` and `slot`; interrupted runs leave a record (28, R1-c) | Both fields were recorded but not printed; an interrupted build left no record |
+| Chunks per session planned from the last chunk's measured cost (R1-a) | Three of three builders did one chunk (184k to 233k tokens) against briefs planning two or three |
+| The READY note names when its checkpoint was first written; the timer looks for STEP lines (R1-d) | A checkpoint first written at 396,228 against a 200,000 figure; two STEP lines in 6.5 hours above the figure |
+| Short names are given at start and never move (R1-e) | One row was "10a", "10b", then "10c"; the user's typed name pointed at the wrong session |
+| Background runs use the tool's tracked mode, never a shell `&` (R1-h) | Two side sessions started runs with `&`; nothing reported their end |
+| A brief's base is the remote's main at start (R2-A) | A landing before the click made a card's pinned base stale; the card was withdrawn and rebuilt |
+| Discards are asked with archives before the user leaves (R2-B) | 17.7 GB of kept worktrees waited for the morning |
+| In a turn the user did not start, the start cards are the question (R2-D) | "Start both (Recommended)" could start nothing; two more cards followed |
+| Away mode offers read-only rows before the user leaves (X-3) | A run idled 21:56 to 04:09 after one decision point; the app refuses starts once the user is gone, so the fill must start before |

@@ -182,6 +182,62 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(p.wait(timeout=20), 143)
         self.assertEqual(self.slot(cmd=py_cmd("pass"), wait="0.05").returncode, 0)
 
+    def test_an_interrupted_build_is_recorded(self):
+        # Finding 28 / R1-c (11/30/2026): a run ended by a signal must leave a waits record.
+        p = self.slot("--label", "int-build", cmd=py_cmd("import time;time.sleep(30)"), popen=True)
+        self.wait_until_running()
+        p.send_signal(signal.SIGTERM)
+        self.assertEqual(p.wait(timeout=20), 143)
+        (rec,) = [r for r in self.wait_records() if r["label"] == "int-build"]
+        self.assertEqual((rec["outcome"], rec["signal"], rec["exit"]), ("interrupted", 15, 143))
+
+    def test_a_run_interrupted_while_waiting_is_recorded_and_leaves_the_line(self):
+        holder = self.slot(cmd=py_cmd("import time;time.sleep(4)"), popen=True)
+        self.wait_until_running()
+        waiter = self.slot("--label", "int-wait", cmd=py_cmd("pass"), wait="0.5", popen=True)
+        end = time.time() + 20
+        while time.time() < end and not list((self.locks / "queue").glob("*")):
+            time.sleep(0.05)
+        waiter.send_signal(signal.SIGTERM)
+        self.assertEqual(waiter.wait(timeout=20), 143)
+        holder.wait(timeout=30)
+        (rec,) = [r for r in self.wait_records() if r["label"] == "int-wait"]
+        self.assertEqual((rec["outcome"], rec["signal"]), ("interrupted", 15))
+        self.assertNotIn("exit", rec, "nothing was run, so no build exit is recorded")
+        status = subprocess.run([PY, "-I", str(SLOT), "status", "--lock-dir", str(self.locks)],
+                                capture_output=True, text=True, timeout=30).stdout
+        self.assertIn("waiting: none", status)
+
+    def test_waits_prints_the_waiters_ahead_and_the_slot(self):
+        self.slot("--label", "w1", cmd=py_cmd("pass"))
+        out = subprocess.run([PY, "-I", str(SLOT), "waits", "--lock-dir", str(self.locks)],
+                             capture_output=True, text=True, timeout=30).stdout
+        self.assertIn("ahead_at_ask=0", out)
+        self.assertIn("slot=1", out)
+
+    def test_a_gate_that_passes_unmeasured_is_reported_and_recorded(self):
+        # Finding 27 (11/30/2026): "CPU idle unmeasured" passed without a word.
+        gate = "echo 'machine_gate: CPU idle unmeasured' >&2; exit 0"
+        r = self.slot("--label", "g-un", "--gate", gate, cmd=py_cmd("pass"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("gate passed without measuring: machine_gate: CPU idle unmeasured", r.stderr)
+        (rec,) = self.wait_records()
+        self.assertIn("CPU idle unmeasured", rec["gate_unmeasured"])
+        out = subprocess.run([PY, "-I", str(SLOT), "waits", "--lock-dir", str(self.locks)],
+                             capture_output=True, text=True, timeout=30).stdout
+        self.assertIn("gate_unmeasured=", out)
+
+    def test_an_unreadable_pressure_reading_is_said_truthfully_and_its_return_too(self):
+        level = self.dir / "level"
+        level.write_text("garbage")
+        env = dict(self.env, BUILD_SLOT_PRESSURE_CMD=f"cat '{level}'")
+        code = f"import time;time.sleep(0.5);open('{level}','w').write('1');time.sleep(0.6)"
+        r = self.slot("--abort-at-pressure-level", "4", cmd=py_cmd(code), env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("the abort watch keeps trying", r.stderr)
+        self.assertNotIn("runs without the abort watch", r.stderr)
+        self.assertIn("memory pressure readable again (level 1)", r.stderr)
+
     def test_gate_failing_then_passing_runs_once_it_passes(self):
         flag = self.dir / "flag"
         gate = f"test -f '{flag}' || {{ touch '{flag}'; echo not-yet; exit 1; }}"
@@ -542,12 +598,36 @@ class MeasureTests(unittest.TestCase):
         self.assertIn("FAIL hash list", r.stdout)
         self.assertIn("changed: a.txt", r.stdout)
 
+    def test_a_list_relative_to_another_folder_says_how_entries_resolve(self):
+        # Finding 1 (11/30/2026): entries written relative to a subfolder read "missing" with no
+        # hint, so the coordinator had to judge a good note by hand.
+        sub = self.wt / "evidence"
+        sub.mkdir()
+        (sub / "e.txt").write_text("e\n")
+        listing = self.dir / "file-sha256.txt"
+        listing.write_text(f"{self.sha(sub / 'e.txt')}  e.txt\n")
+        note = self.note(f"| Evidence per-file hash list | `{listing}` | `{self.sha(listing)}` |\n"
+                         f"| Worktree | `{self.wt}` | see below |\n")
+        r = self.check(note)
+        self.assertIn("FAIL hash list", r.stdout)
+        self.assertIn("no entry was found", r.stdout)
+        self.assertIn("relative to the note's worktree or to the list's own folder", r.stdout)
+        listing.write_text(f"{self.sha(sub / 'e.txt')}  evidence/e.txt\n")
+        note = self.note(f"| Evidence per-file hash list | `{listing}` | `{self.sha(listing)}` |\n"
+                         f"| Worktree | `{self.wt}` | see below |\n")
+        self.assertIn("PASS hash list", self.check(note).stdout)
+
     def test_slot_reading_shows_held_then_free(self):
         locks = self.dir / "locks"
         cfg = self.dir / "cfg.json"
         cfg.write_text(json.dumps({"builds": {"lock_dir": str(locks)}}))
+        # The holder keeps its slot until the test releases it: a fixed 3-second hold lost the race
+        # with a slow check under load (4 of 6 runs failed at load average 268, 11/30/2026).
+        release = self.dir / "release"
+        code = (f"import os,time\nend=time.time()+60\n"
+                f"while not os.path.exists({str(release)!r}) and time.time()<end: time.sleep(0.05)")
         holder = subprocess.Popen([PY, "-I", str(SLOT), "run", "--config", str(cfg), "--label", "holder-x",
-                                   "--", *py_cmd("import time;time.sleep(3)")],
+                                   "--", *py_cmd(code)],
                                   env=FAST, stderr=subprocess.DEVNULL)
         end = time.time() + 30
         while time.time() < end:
@@ -559,6 +639,7 @@ class MeasureTests(unittest.TestCase):
             time.sleep(0.05)
         r = self.check(self.standard_note(), "--config", str(cfg))
         self.assertIn("holder-x", [l for l in r.stdout.splitlines() if "slots" in l][0])
+        release.write_text("")
         holder.wait(timeout=30)
         r = self.check(self.standard_note(), "--config", str(cfg))
         self.assertIn("INFO slots: no slots held", r.stdout)
@@ -702,6 +783,67 @@ def load_measure():
     return mod
 
 
+class RunStateTests(unittest.TestCase):
+    """Finding 5 (11/30/2026): run-state files missed sessions and cards, and a successor's overlap
+    check is built from those lines."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.file = Path(self.tmp.name) / "orc-RUN-STATE.md"
+        self.file.write_text("| 9w | X 9w | id sess-aaa | running |\ncard task-111 for 10a\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_state(self, *args):
+        return subprocess.run([PY, "-I", str(MEASURE), "run-state", str(self.file), *args],
+                              capture_output=True, text=True, timeout=30)
+
+    def test_every_session_and_card_named_passes(self):
+        r = self.run_state("--session", "sess-aaa", "--card", "task-111")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_a_missing_session_or_card_fails_by_id(self):
+        r = self.run_state("--session", "sess-aaa", "--session", "sess-bbb", "--card", "task-222")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not in the file: sess-bbb", r.stdout)
+        self.assertIn("not in the file: task-222", r.stdout)
+
+    def test_nothing_to_compare_exits_3(self):
+        self.assertEqual(self.run_state().returncode, 3)
+
+
+class CheckpointInfoTests(unittest.TestCase):
+    """R1-d (11/30/2026): a checkpoint first written at 396,228 against a 200,000 figure went
+    unnoticed. The reading is INFO: readings come at steps, so the coordinator judges lateness."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def check(self, context_line):
+        note = self.dir / "n-READY-A1.md"
+        note.write_text(f"# n READY\n\n**Context:** {context_line}\n")
+        return subprocess.run([PY, "-I", str(MEASURE), "check", str(note)],
+                              capture_output=True, text=True, timeout=30)
+
+    def test_a_late_first_write_is_named(self):
+        r = self.check("baseline 90,000; now 410,000 of 1,000,000; checkpoint first written at 396,228")
+        self.assertIn("INFO checkpoint: first written at 396,228 (figure 200,000): 196,228 past", r.stdout)
+        self.assertNotIn("PASS", r.stdout, "an INFO line must never count as a measured pass")
+
+    def test_a_note_past_the_figure_without_a_checkpoint_line_is_named(self):
+        r = self.check("baseline 90,000; now 300,000 of 1,000,000; compacted since the brief: no")
+        self.assertIn("does not say when its checkpoint file was first written", r.stdout)
+
+    def test_a_note_below_the_figure_says_nothing(self):
+        r = self.check("baseline 90,000; now 150,000 of 1,000,000")
+        self.assertNotIn("checkpoint", r.stdout)
+
+
 class BriefTests(unittest.TestCase):
     """measure_ready.py brief: a brief copied from an older brief cannot miss a template line
     (11/27/2026 revisit finding 1)."""
@@ -800,6 +942,22 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("FAIL never: 1 of", r.stdout)
         self.assertIn("send anything to a reviewer", r.stdout)
+
+    def test_a_brief_missing_the_11_30_lines_fails_by_line(self):
+        # R2-A, R1-h, #32 (11/30/2026): a brief copied from an older brief lacks these lines.
+        old = self.filled
+        for cut in ("Measure it before your first change", 'never with a shell "&"', "wait idle"):
+            flat = " ".join(old.split())
+            self.assertIn(cut, flat)
+        text = " ".join(self.filled.split())
+        text = text.replace("Measure it before your first change", "Use it")
+        text = text.replace('never with a shell "&": only a tracked run reports its end to you', "")
+        text = text.replace("wait idle: read nothing and plan nothing ahead", "wait")
+        r = self.run_brief(text)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        for line in ("Measure it before your first change", 'never with a shell "&"',
+                     "wait idle: read nothing and plan nothing ahead"):
+            self.assertIn(line, r.stdout)
 
     def test_the_brief_says_a_quiet_run_is_not_stuck(self):
         # 11/29/2026 finding 22: a side session ended its own quiet test runs after 10 minutes.
@@ -1053,3 +1211,111 @@ class StandingSendTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Revisit1130TextTests(unittest.TestCase):
+    """Rules from the 11/30/2026 revisit that live in text only. Each test names the finding."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.skill = " ".join((SKILL_DIR / "SKILL.md").read_text().split())
+        ref = SKILL_DIR / "references"
+        cls.brief = " ".join((ref / "brief.md").read_text().split())
+        cls.config = (ref / "config.md").read_text()
+        cls.morning = " ".join((ref / "morning-file.md").read_text().split())
+        cls.ready = " ".join((ref / "ready-note.md").read_text().split())
+
+    def test_2_times_come_from_the_clock(self):
+        self.assertIn("Every time it records comes from `date` or a file's stamp", self.skill)
+
+    def test_5_sections_rewritten_checked_and_headed_before_handoff(self):
+        self.assertIn("never only append below an old state", self.skill)
+        self.assertIn("measure_ready.py\" run-state <file>", self.skill)
+        self.assertIn('"as of <time>; the HANDOFF block wins"', self.skill)
+
+    def test_29_limits_per_row_and_with_a_reason(self):
+        self.assertIn("`max_successors_without_landing` successors on one row since its last landing", self.skill)
+        self.assertIn("with why it was reached", self.skill)
+        self.assertIn("archiving never lowers N", self.skill)
+        self.assertIn("| `limits.max_successors_without_landing` | number | optional | 3 |", self.config)
+
+    def test_30_step_0_names_the_mode_and_the_switch(self):
+        self.assertIn("type: /orchestrator I'm leaving for <time>", self.skill)
+
+    def test_31_restart_wake_and_morning_line(self):
+        self.assertIn("**After an app restart.**", self.skill)
+        self.assertIn("an app restart and what it interrupted", self.morning)
+
+    def test_32_away_warning_covers_own_handoff_and_parked_sessions(self):
+        self.assertIn("A parked session waits without reading ahead", self.skill)
+        self.assertIn("then hand it off before the user leaves", self.skill)
+
+    def test_3_handoff_at_the_last_clean_boundary(self):
+        self.assertIn("**Hand off at the last clean boundary.**", self.skill)
+        self.assertIn("Never skip carry-on's block for want of room", self.skill)
+
+    def test_6_card_rule_is_a_config_setting(self):
+        self.assertIn("`cards_while_side_sessions_run`", self.skill)
+        self.assertIn('| `cards_while_side_sessions_run` | string | optional | `"start_or_send"` |', self.config)
+
+    def test_7_landing_reports_the_main_checkout_lag(self):
+        self.assertIn("**Main checkout.**", self.skill)
+        self.assertIn("| `fast_forward_main_checkout` | true/false | optional | false |", self.config)
+
+    def test_9_handoff_withdraws_own_cards(self):
+        self.assertIn("withdraw this session's own unclicked cards (`dismiss_task`)", self.skill)
+
+    def test_10_predecessor_archive_waits_for_its_workers(self):
+        self.assertIn("archived or detached (`detach_session`)", self.skill)
+
+    def test_11_worktrees_read_only_and_new_files_without_add_n(self):
+        self.assertIn("never `add` (not even `add -N`", self.skill)
+        self.assertIn("never `git add -N`", self.ready)
+
+    def test_12_send_option_has_no_suffix(self):
+        self.assertIn('never "(Recommended)": put the recommendation in its description', self.skill)
+
+    def test_13_reply_recorded_after_a_send(self):
+        self.assertIn("record the reply through the review skill's own reply tool", self.skill)
+        self.assertIn("| `review.reply_command` | argv | optional |", self.config)
+
+    def test_14_hooks_line(self):
+        self.assertIn('"project hooks: active | not loaded | unknown"', self.skill)
+        self.assertIn("| `hooks_expected` | string | optional |", self.config)
+
+    def test_24_morning_file_rewritten_with_as_of(self):
+        self.assertIn("never only append below them", self.morning)
+        self.assertIn("As of <MM/DD/YYYY HH:MM", self.morning)
+
+    def test_25_compaction_row(self):
+        self.assertIn('a compaction gets a row of its own (its time and "compacted")', self.skill)
+
+    def test_26_promised_cards_become_landing_lines(self):
+        self.assertIn('"To do at landing" lines', self.skill)
+        self.assertIn("**To do at landing.**", self.skill)
+
+    def test_r1a_chunks_from_measurement(self):
+        self.assertIn("**Chunks per session, from measurement.**", self.skill)
+
+    def test_r1e_names_never_move(self):
+        self.assertIn("A short name is given only when its session starts or its card is proposed", self.skill)
+
+    def test_r2a_base_is_measured_at_start(self):
+        self.assertIn("Base: the remote's main branch when you start", self.brief)
+
+    def test_r2b_discards_asked_with_archives(self):
+        self.assertIn("**Discards with archives.**", self.skill)
+
+    def test_r2d_start_cards_are_the_question(self):
+        self.assertIn("ask with the start cards themselves", self.skill)
+
+    def test_x3_read_only_fill_offered_before_leaving(self):
+        self.assertIn("**Read-only rows to fill the night.**", self.skill)
+
+    def test_example_config_carries_the_new_keys(self):
+        example = json.loads((SKILL_DIR / "config.example.json").read_text())
+        self.assertEqual(example["cards_while_side_sessions_run"], "start_or_send")
+        self.assertIs(example["fast_forward_main_checkout"], False)
+        self.assertEqual(example["limits"]["max_successors_without_landing"], 3)
+        self.assertEqual(example["limits"]["max_sessions_per_run"], 16)
+        self.assertIn("reply_command", example["review"])

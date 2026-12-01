@@ -15,6 +15,10 @@
   "standing_permissions_source": "~/notes/myapp/standing-permissions.md",
   "carry_on_config": "~/code/myapp/.claude/carry-on.json",
 
+  "cards_while_side_sessions_run": "start_or_send",
+  "fast_forward_main_checkout": false,
+  "hooks_expected": null,
+
   "models": {
     "build": "sonnet",
     "design": "opus"
@@ -43,7 +47,8 @@
     "stall_minutes": 60,
     "max_attempts_per_row": 2,
     "max_corrected_notes": 2,
-    "max_sessions_per_run": 8,
+    "max_sessions_per_run": 16,
+    "max_successors_without_landing": 3,
     "max_running_sessions": 3,
     "max_rows_per_batch": 3,
     "max_run_hours": 10,
@@ -67,6 +72,7 @@
     "status_command": null,
     "fingerprint_command": null,
     "edit_command": null,
+    "reply_command": null,
     "status_file": null
   },
 

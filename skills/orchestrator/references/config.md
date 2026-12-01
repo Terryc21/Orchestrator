@@ -18,7 +18,7 @@ runs or a path is used:
 | `{number}`, `{letter}` | The next session's number and letter | `session_title_pattern` |
 | `{ledger}` | The ledger file being backed up or verified | `ledgers.backup_pattern`, `ledgers.verifier` |
 | `{slug}` | A short word naming the change, e.g. the row id | `ledgers.backup_pattern` |
-| `{handoff}` | The handoff path from a READY note | `review.fingerprint_command`, `review.standing_authorize_command` |
+| `{handoff}` | The handoff path from a READY note | `review.fingerprint_command`, `review.standing_authorize_command`, `review.reply_command` |
 | `{fingerprint}` | The fingerprint line recomputed just before the send | `review.standing_authorize_command` |
 
 ## Fields
@@ -39,6 +39,9 @@ string run by a shell, quoting and all). A default applies when the field is mis
 | `morning_file` | string (path) | required in away mode | none | step 7 | The away-mode decision file | Away mode refuses to start |
 | `standing_permissions_source` | string (path) | required in away mode | none | steps 0, 8 | The user's written permission to start the approved rows and successors while away, and any standing landing approval (step 7) with its verbatim words | Away mode refuses to start; in present mode each start or successor is a question |
 | `carry_on_config` | string (path) | optional | none | steps 8, end | carry-on's config, for still points and this session's own handoff | Hand off by hand, said in the report |
+| `cards_while_side_sessions_run` | string | optional | `"start_or_send"` | present mode | `"start_or_send"`: while a side session runs, only a start or a send is a card, other questions go in text, so no open card holds a READY note or a timer check. `"always"`: every question is a card, and READY notes and timer checks wait while one is open (SKILL.md, "While side sessions run, a card stops the run") | Default |
+| `fast_forward_main_checkout` | true/false | optional | false | step 6 | After each landing, fast-forward the project's main checkout (`git merge --ff-only`) when it has no commit the remote lacks and no uncommitted change to a file the landing touched. Off: each landing line only says how far behind it is | Off |
+| `hooks_expected` | string | optional | none | steps 0, 0a | Text a project hook prints at session start (in a hook note this session can see). Present: "project hooks: active"; absent: "not loaded". A project whose `.claude/` folder sits below the git root loses its hooks in worktree sessions (the app reads settings from the worktree's top), so a coordinator and side sessions started in worktrees run without them; fix that in the project (a settings file at the git root) or accept it | Step 0 says "project hooks: unknown" |
 | `likelihood_levels` | list of strings | optional | Probable, Likely, Unlikely, Rare, Improbable, uncertain, n/a | brief, step 5, step 7 | The words a likelihood may use; set it only when the user's own scale differs from `references/likelihood.md` | The default scale |
 | `models.build`, `models.design` | string | optional | none | step 2 | Models used only when the user has no model-routing rule | Ask (away mode: do not start the row) |
 | `successor_after_takeover_tokens` | number | optional | 250000 | brief, step 8 | Work, in tokens, a side session may do after its takeover baseline (its first `get_usage` reading after the brief's opening reads, before its first change). Past baseline + this, the next round goes to a successor, and the side session writes its READY note at the next still point instead of starting a new phase | Default |
@@ -60,7 +63,8 @@ string run by a shell, quoting and all). A default applies when the field is mis
 | `limits.stall_minutes` | number | optional | 60 | step 4a | No activity for this long means hung | Default |
 | `limits.max_attempts_per_row` | number | optional | 2 | step 4a | Sessions per row, the first included | Default |
 | `limits.max_corrected_notes` | number | optional | 2 | steps 4a, 5 | Corrections a READY note may get | Default |
-| `limits.max_sessions_per_run` | number | optional | 8 | step 4a | Side sessions per run, successors included. Reaching it stops starts and asks the user whether to continue, and to what new limit | Default |
+| `limits.max_sessions_per_run` | number | optional | 16 | step 4a | Side sessions per run, successors included; archiving never lowers the count. Reaching it stops starts and asks the user whether to continue, and to what new limit, saying why it was reached. Raised from 8 on 11/30/2026: every raise in two days was for planned successors on one chunked row | Default |
+| `limits.max_successors_without_landing` | number | optional | 3 | step 4a | Successors on one row since its last landing (a context hand-off counts; a landing resets it). Reaching it stops starts and asks, naming the row and its last landing: the limit that catches a row that loops | Default |
 | `limits.max_running_sessions` | number | optional | 3 | steps 3, 4a | Side sessions working at once, of every kind (build, design, read-only, successors); the rest queue | Default |
 | `limits.max_rows_per_batch` | number | optional | 3 | steps 2, 3 | Most small ordinary rows one side session may work in turn (step 2.6); 1 turns batching off | Default |
 | `limits.max_run_hours` | number | optional | 10 | step 4a | Run length before new starts stop; reaching it asks the user whether to continue, and to what new limit | Default |
@@ -79,6 +83,7 @@ string run by a shell, quoting and all). A default applies when the field is mis
 | `review.fingerprint_command` | argv | optional | none | step 5 | Prints a handoff's fingerprint (`{handoff}`) as its last line | Fingerprint check skipped, said in the record |
 | `review.edit_command` | argv | optional | none | step 6.2 | The review skill's own tool for editing its log | Step 6.2 skipped; never hand-edit instead |
 | `review.standing_authorize_command` | argv | optional | none | step 7 | The review skill's own standing-send authorization (`{handoff}`, `{fingerprint}`); it refuses unless the review skill holds a standing approval covering that round | No standing sends: every send is a card |
+| `review.reply_command` | argv | optional | none | step 7 | The review skill's own tool for recording a reviewer's reply after a send (`{handoff}`) | The reply is not recorded; each send's report says so |
 | `review.status_file` | string (path) | optional | none | step 2 | The review log, checked for a live entry on the row | Ownership uses sessions and ledger only |
 | `board.url` | string | optional | none | step 6.3 | The status board | Board refresh skipped |
 | `board.build_command` | argv | optional | none | step 6.3 | Rebuilds the board's data | Board refresh skipped |

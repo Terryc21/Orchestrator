@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+- **The 11/30/2026 revisit batch: 30 fixes from two counted runs on `3796b3f`** (the user decided
+  all 40 items by card: 29 accepted as recommended, X-3 folded in, #8 and R2-E deferred past the
+  public release; SR-6, SKILL.md's length, is left for release prep). Answers in
+  `skills/orchestrator/revisits/2026-11-30.md`; evidence in `references/history.md`.
+  - Scripts. `measure_ready.py`: a hash list whose entries all read "missing" now says how entries
+    resolve (1); new `run-state` subcommand names each started session or proposed card the
+    run-state file lacks (5); `check` reports, as INFO, when a side session first wrote its
+    checkpoint (R1-d). `build_slot.py`: a gate that passes without taking a reading says so and
+    records it (27); the abort-watch message no longer claims the watch is off while it keeps
+    trying, and says when a reading returns (R1-b); `waits` prints `ahead_at_ask` and `slot`, and a
+    run ended by SIGINT, SIGTERM or SIGHUP, waiting or building, records "interrupted" (28, R1-c).
+  - Config. New keys `cards_while_side_sessions_run` ("start_or_send" default, or "always") (6),
+    `fast_forward_main_checkout` (default false) (7), `hooks_expected` (14), `review.reply_command`
+    (13), `limits.max_successors_without_landing` (default 3) (29). `limits.max_sessions_per_run`
+    default raised from 8 to 16 (29).
+  - SKILL.md. Step 0 states the mode and the words that switch it (30), whether project hooks are
+    loaded (14), how far the main checkout is behind (7), and in away mode the coordinator's own
+    hand-off and parked sessions (32), a read-only fill offer (X-3) and discards asked with
+    archives (R2-B). The run-state file takes times from the clock (2), is rewritten rather than
+    appended and checked at each firing (5), carries a Limits line and "To do at landing" lines
+    (15, 26), and short names never move (R1-e). Run limits ask with a reason and a per-row
+    successor limit (29). A scheduled wake after an app restart when the app offers one, untested
+    in a run (31). Start cards are the question in a turn the user did not start (R2-D). Chunks per
+    session come from the last chunk's measured cost (R1-a). Hand-offs land at the last clean
+    boundary with carry-on, withdraw their own cards and freshen the file (3, 9, 5); a predecessor
+    is archived only after its inherited workers (10); compactions get their own readings row (25);
+    landings report the main checkout's lag and do promised work (7, 26); sends carry no
+    "(Recommended)" suffix and record the reviewer's reply (12, 13); worktrees are measured
+    read-only (11).
+  - References. The brief's base is the remote's main at start, checked against the files the row
+    owns (R2-A); background runs use the tool's tracked mode, never `&` (R1-h); a parked session
+    waits idle (32); all three are in the brief check. The READY note gains the hash-list rule (1),
+    `git diff --no-index` for new files (11), the "gate passed without measuring" line (27) and the
+    checkpoint figure (R1-d). The morning file gets an "as of" line and is rewritten (24), lists
+    pending discards (R2-B) and restarts (31).
+  - Before: runs showed estimated times, stale run-state and morning files, bare limit prompts every
+    few hours, a run stalled 3 hours by a restart, away stretches that stopped silently at the first
+    hand-off, a send needing two clicks, and builds started on unmeasured gates without a word.
+    After: each of these is either measured, said, or asked with its reason. Briefs written before
+    this change fail the brief check on the three new lines, so they are rebuilt from the template.
+  - Also fixed (test only): `test_slot_reading_shows_held_then_free` held its slot for a fixed 3
+    seconds and failed under load on the unchanged bundle (4 of 6 runs); its holder now waits for a
+    release file. No assertion changed.
+
 - **Checkpoints before compaction** (finding 23; the user chose "checkpoints only", keeping the
   hand-off ceilings). The app auto-compacted 21 measured sessions at 205,103 to 702,463 tokens of a
   1,000,000-token window, not at the 97% the skill, carry-on and the README assumed. New key

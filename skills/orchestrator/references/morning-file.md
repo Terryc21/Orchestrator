@@ -1,11 +1,16 @@
 # The morning file (away mode)
 
 One dated file per run, at the config's `morning_file` path. It is the first thing the user reads,
-so it holds only what waits on them, each item with a recommendation. Keep it current as READY
-notes arrive; never leave it for the end of the night.
+so it holds only what waits on them, each item with a recommendation. Keep it current: at each
+landing, send and READY note, rewrite the lines it changes (a "Nothing landed" line, a "Running"
+line, a count) and the "as of" line, never only append below them; never leave it for the end of the
+night. *Why:* a file read first in the morning still said "Nothing landed" after a landing
+(11/30/2026).
 
 ```markdown
 # Morning decisions, <MM/DD/YYYY> (<coordinator session>)
+
+As of <MM/DD/YYYY HH:MM, from `date`>.
 
 Everything below waits on you. <What was not done overnight: nothing committed, sent, pushed.>
 <Measured baseline: remote main at <commit>, so every base is current | which bases moved.>
@@ -27,7 +32,8 @@ row, why it waits, and what clicking it starts. A queued row with no card yet go
 started", with the row it waits behind; so does a row or successor whose card waits on a landing
 not yet re-measured ("waits on <row>'s landing"). Then every
 card still showing that must not be clicked (superseded, or a predecessor's not yet withdrawn), with
-the reason. "None" when there are none.
+the reason. Then each kept worktree waiting for a discard approval (an archive approved before you
+left keeps its worktree until then), with its size. "None" when there are none.
 
 ## 1. Decisions (answer these first; sends wait on some)
 
@@ -65,7 +71,8 @@ when).
 ## Stalled or failed
 
 One line per event, from step 4a: the row, the session, what happened (hung, ended without a note,
-gone, failed start, too many corrected notes, verifier error), the evidence (state, last activity,
+gone, failed start, too many corrected notes, verifier error, an app restart and what it
+interrupted), the evidence (state, last activity,
 worktree status), what was done (nudge, successor, backup restored, nothing), and what is left for
 you. A hung session is listed here and never stopped by the coordinator.
 
