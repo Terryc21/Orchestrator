@@ -2,9 +2,10 @@
 """Run one build or test command inside a shared build slot, so parallel side sessions take turns.
 
   build_slot.py run [--config CFG] [--lock-dir DIR] [--slots N] [--wait-minutes M] [--label TEXT]
+                    [--expect-minutes E [--max-minutes M]] [--log FILE]
                     [--gate SHELL_CMD] [--abort-at-pressure-level N [--abort-after-seconds S]
                     [--abort-grace-seconds S]] -- COMMAND [ARG...]
-  build_slot.py status [--config CFG] [--lock-dir DIR]     (slots, then waiters in turn order)
+  build_slot.py status [--config CFG] [--lock-dir DIR] [--json]  (slots, then waiters in turn order)
   build_slot.py waits [--config CFG] [--lock-dir DIR] [--last N]
 
 --config reads the orchestrator config's `builds` block (lock_dir, max_concurrent_builds,
@@ -41,26 +42,40 @@ whole process group gets SIGTERM, then SIGKILL after --abort-grace-seconds. Noth
 signalled. A reading below the level resets the count; an unreadable reading leaves the build
 running and is said once, and the watch keeps reading (it says so again when a reading returns).
 
+Time limit (12/02/2026, proposals 1 and 2 of Stuffolio Orc 2l's run). --expect-minutes is the
+side session's own estimate for this step; it is stored in the slot, so `status` and
+`timer_check.py --quick` can compare the hold with it. --max-minutes is a hard limit: when the
+command has run that long, its whole process group gets SIGTERM, then SIGKILL after
+--abort-grace-seconds, the slot is freed, and the run exits 78 with the outcome "timed-out", which
+is neither a pass nor a fail. Without --max-minutes, an estimate sets the limit at
+builds.overrun_factor (default 3) times the estimate; --max-minutes 0 turns the limit off. With
+neither flag nothing is limited, as before. --log names the file the command writes, so a reader
+can see when it last wrote. *Why:* a negative control estimated at 5 to 7 minutes hung for 62
+minutes, and nothing in the slot knew how long it should have taken.
+
 A gate that passes while saying it could not take a reading (machine_gate.py prints
 "... unmeasured" on stderr) is reported here as "gate passed without measuring: ..." and kept
 in the wait record, so the side session can put it in its READY note.
 
 Exit codes: the command's own code (128+N if signal N ended it); 75 when no slot came free or the
 gate never passed in time; 76 when the build was stopped under memory pressure; 77 when the gate
-command is broken; 2 for usage or config errors. Nothing runs on 75, 77 or 2. A command that itself
-exits 75, 76 or 77 passes that code through; the "build_slot:" lines on stderr say which happened.
+command is broken; 78 when the command passed its time limit and was stopped; 2 for usage or config
+errors. Nothing runs on 75, 77 or 2. A command that itself exits 75, 76, 77 or 78 passes that code
+through; the "build_slot:" lines on stderr say which happened.
 
 Waits. Every run appends one JSON line to DIR/waits.jsonl: its label, when it asked, how many
 waiters were ahead of it then, how long it waited for a slot and how long for the gate, how many gate checks failed and the last reason given,
-which slot it took, the outcome (ran, timeout, gate-broken, aborted, interrupted), any reading the
-gate could not take, and the build's exit code and length. A wrapper ended by a signal it can catch
+which slot it took, the outcome (ran, timeout, gate-broken, aborted, timed-out, interrupted), any
+reading the gate could not take, the estimate and limit when given, and the build's exit code and
+length. A wrapper ended by a signal it can catch
 (SIGINT, SIGTERM, SIGHUP) records "interrupted", whether it was waiting or building; a SIGKILL
 leaves no record. `waits` prints the last N records (default 20), one per line, with the waiters
 ahead at the ask and the slot taken. A record that cannot be written is
 reported on stderr and never stops a build.
 
 Test hooks (environment): BUILD_SLOT_POLL_SECONDS (default 10), BUILD_SLOT_GATE_RETRY_SECONDS (30),
-BUILD_SLOT_WATCH_SECONDS (15), BUILD_SLOT_PRESSURE_CMD (a shell command printing the level).
+BUILD_SLOT_WATCH_SECONDS (15), BUILD_SLOT_PRESSURE_CMD (a shell command printing the level),
+BUILD_SLOT_MINUTE_SECONDS (60: the length of one "minute" for --expect-minutes and --max-minutes).
 The lock folder must be on a local disk: flock is not reliable on network filesystems.
 """
 import argparse
@@ -75,6 +90,7 @@ import time
 WAIT_TIMEOUT = 75
 ABORTED = 76
 GATE_BROKEN = 77
+TIMED_OUT = 78
 BROKEN_GATE_CODES = {2, 126, 127}
 CAUGHT_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
@@ -86,15 +102,17 @@ class Interrupted(Exception):
 POLL_SECONDS = float(os.environ.get("BUILD_SLOT_POLL_SECONDS", "10"))
 GATE_RETRY_SECONDS = float(os.environ.get("BUILD_SLOT_GATE_RETRY_SECONDS", "30"))
 WATCH_SECONDS = float(os.environ.get("BUILD_SLOT_WATCH_SECONDS", "15"))
+MINUTE = float(os.environ.get("BUILD_SLOT_MINUTE_SECONDS", "60"))
 
 DEFAULTS = {"lock_dir": "~/.claude/orchestrator-locks", "slots": 1, "wait_minutes": 60.0,
             "gate": "", "abort_at_pressure_level": 0, "abort_after_seconds": 60.0,
-            "abort_grace_seconds": 30.0}
+            "abort_grace_seconds": 30.0, "overrun_factor": 3.0}
 CONFIG_KEYS = {"lock_dir": "lock_dir", "slots": "max_concurrent_builds",
                "wait_minutes": "lock_wait_minutes", "gate": "gate_command",
                "abort_at_pressure_level": "abort_at_pressure_level",
                "abort_after_seconds": "abort_after_seconds",
-               "abort_grace_seconds": "abort_grace_seconds"}
+               "abort_grace_seconds": "abort_grace_seconds",
+               "overrun_factor": "overrun_factor"}
 
 
 def say(msg):
@@ -139,7 +157,8 @@ def try_take(path, label):
     if orphan and group_alive(int(orphan)):
         os.close(fd)  # its wrapper died, but its build still runs: the slot is still held
         return None
-    write_record(fd, {"pid": os.getpid(), "label": label, "started": time.strftime("%Y-%m-%d %H:%M:%S")})
+    write_record(fd, {"pid": os.getpid(), "label": label, "started": time.strftime("%Y-%m-%d %H:%M:%S"),
+                      "started_epoch": time.time()})
     return fd
 
 
@@ -287,15 +306,36 @@ def pressure_level():
         return None
 
 
-def watch(child, opts, signal_group):
-    """Wait for the command. Returns (exit code, aborted?)."""
+def stop_group(child, opts, signal_group):
+    signal_group(signal.SIGTERM)
+    try:
+        child.wait(timeout=opts["abort_grace_seconds"])
+    except subprocess.TimeoutExpired:
+        signal_group(signal.SIGKILL)
+        child.wait()
+
+
+def watch(child, opts, signal_group, limit_s=None):
+    """Wait for the command, watching memory pressure (when the abort is on) and the time limit
+    (when one is set). Returns (exit code, "aborted" | "timed-out" | None)."""
     high_since = None
     unreadable_said = False
+    started = time.time()
     while True:
         try:
-            return child.wait(timeout=WATCH_SECONDS), False
+            return child.wait(timeout=WATCH_SECONDS), None
         except subprocess.TimeoutExpired:
             pass
+        if limit_s is not None and time.time() - started >= limit_s:
+            say(f"time limit reached after {round((time.time() - started) / MINUTE, 1)} min "
+                f"(limit {round(limit_s / MINUTE, 1)} min); stopping this run (SIGTERM, then SIGKILL "
+                f"after {opts['abort_grace_seconds']:g} s)")
+            stop_group(child, opts, signal_group)
+            say(f"timed out; exit {TIMED_OUT}. This is neither a pass nor a fail: record it as "
+                "\"timed out\", and do not rerun it unchanged")
+            return TIMED_OUT, "timed-out"
+        if not opts["abort_at_pressure_level"]:
+            continue
         level = pressure_level()
         if level is None:
             if not unreadable_said:
@@ -320,15 +360,19 @@ def watch(child, opts, signal_group):
             continue
         say(f"memory pressure at {level} for {int(now - high_since)} s; stopping this build "
             f"(SIGTERM, then SIGKILL after {opts['abort_grace_seconds']:g} s)")
-        signal_group(signal.SIGTERM)
-        try:
-            child.wait(timeout=opts["abort_grace_seconds"])
-        except subprocess.TimeoutExpired:
-            signal_group(signal.SIGKILL)
-            child.wait()
+        stop_group(child, opts, signal_group)
         say(f"build stopped under memory pressure; exit {ABORTED}. Rerun it through the slot: "
             "the gate holds it until pressure is normal")
-        return ABORTED, True
+        return ABORTED, "aborted"
+
+
+def limit_minutes(args, opts):
+    """The run's time limit in minutes, or None for no limit."""
+    if args.max_minutes is not None:
+        return args.max_minutes if args.max_minutes > 0 else None
+    if args.expect_minutes:
+        return float(opts["overrun_factor"]) * args.expect_minutes
+    return None
 
 
 def options(args):
@@ -346,6 +390,7 @@ def options(args):
         opts[key] = given if given is not None else (from_cfg if from_cfg is not None else default)
     opts["lock_dir"] = os.path.expanduser(opts["lock_dir"])
     opts["slots"] = int(opts["slots"])
+    opts["overrun_factor"] = float(opts["overrun_factor"])
     if opts["slots"] < 1:
         raise SystemExit("build_slot: slots must be at least 1")
     return opts
@@ -365,6 +410,14 @@ def run(args):
     asked_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(asked))
     rec = {"label": args.label, "asked": asked_text, "ahead_at_ask": 0,
            "slot_wait_s": 0.0, "gate_wait_s": 0.0, "gate_fails": 0, "gate_reason": "", "slot": None}
+    if args.expect_minutes is not None and args.expect_minutes <= 0:
+        say("--expect-minutes must be more than 0")
+        return 2
+    limit = limit_minutes(args, opts)
+    if args.expect_minutes:
+        rec["expect_min"] = args.expect_minutes
+    if limit:
+        rec["max_min"] = round(limit, 2)
 
     def finish(outcome, **extra):
         rec.update({"slot_wait_s": round(rec["slot_wait_s"], 1),
@@ -449,20 +502,119 @@ def run(args):
         child = subprocess.Popen(args.command, start_new_session=True)
         record = read_record(fd)
         record["pgid"] = child.pid
+        record["started_epoch"] = time.time()
+        if args.expect_minutes:
+            record["expect_min"] = args.expect_minutes
+        if limit:
+            record["max_min"] = round(limit, 2)
+        if args.log:
+            record["log"] = os.path.abspath(os.path.expanduser(args.log))
         write_record(fd, record)
         build_started = time.time()
-        if opts["abort_at_pressure_level"]:
-            code, aborted = watch(child, opts, signal_group)
+        if limit:
+            say(f"running with a time limit of {round(limit, 1)} min"
+                + (f" ({opts['overrun_factor']:g} x the estimate of {args.expect_minutes:g} min)"
+                   if args.max_minutes is None else ""))
+        if opts["abort_at_pressure_level"] or limit:
+            code, stopped = watch(child, opts, signal_group, limit * MINUTE if limit else None)
         else:
-            code, aborted = child.wait(), False
+            code, stopped = child.wait(), None
         code = 128 - code if code < 0 else code
-        outcome = "aborted" if aborted else ("interrupted" if stopped_by else "ran")
-        extra = {"signal": stopped_by[0]} if stopped_by and not aborted else {}
+        outcome = stopped or ("interrupted" if stopped_by else "ran")
+        extra = {"signal": stopped_by[0]} if stopped_by and not stopped else {}
         finish(outcome, exit=code, build_s=round(time.time() - build_started, 1), **extra)
         return code
     finally:
         release(fd)
         say(f"freed slot-{slot_no}")
+
+
+def group_cpu_seconds(pgid):
+    """Total CPU time of the processes in a process group, or None when ps cannot say. A test host
+    an IDE launches outside the group is not counted; the log's last write covers that case."""
+    try:
+        out = subprocess.run(["ps", "-A", "-o", "pgid=,time="], capture_output=True, text=True,
+                             timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    total, found = 0.0, False
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) != 2 or parts[0] != str(pgid):
+            continue
+        found = True
+        clock = parts[1]
+        days = 0
+        if "-" in clock:
+            d, clock = clock.split("-", 1)
+            days = int(d)
+        secs = 0.0
+        for piece in clock.split(":"):
+            secs = secs * 60 + float(piece)
+        total += days * 86400 + secs
+    return round(total, 1) if found else None
+
+
+def slot_reports(lock_dir, factor):
+    """One dict per slot: its state, and for a held one the label, how long it has been held, the
+    estimate and limit it was given, the group's CPU time and the log's last write."""
+    try:
+        names = sorted(n for n in os.listdir(lock_dir) if n.startswith("slot-") and n.endswith(".lock"))
+    except FileNotFoundError:
+        names = []
+    out = []
+    for n in names:
+        fd = os.open(os.path.join(lock_dir, n), os.O_RDWR)
+        try:
+            rec = read_record(fd)
+            held_by = None
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                held_by = "wrapper"
+            pgid = rec.get("pgid")
+            if held_by is None and pgid and group_alive(int(pgid)):
+                held_by = "orphan"
+        finally:
+            os.close(fd)
+        r = {"slot": n[:-5], "state": "held" if held_by == "wrapper" else
+             ("orphan" if held_by == "orphan" else "free")}
+        if held_by:
+            r.update({k: rec.get(k) for k in ("label", "pid", "pgid", "started", "expect_min",
+                                             "max_min", "log")})
+            since = rec.get("started_epoch")
+            r["held_min"] = round((time.time() - since) / MINUTE, 1) if since else None
+            exp = rec.get("expect_min")
+            r["over"] = bool(exp and r["held_min"] is not None and r["held_min"] > factor * exp)
+            r["cpu_s"] = group_cpu_seconds(pgid) if pgid else None
+            log = rec.get("log")
+            if log:
+                try:
+                    r["log_quiet_min"] = round((time.time() - os.stat(log).st_mtime) / MINUTE, 1)
+                except OSError:
+                    r["log_quiet_min"] = None
+        out.append(r)
+    return out
+
+
+def describe(r, factor):
+    """One readable line for a held slot."""
+    parts = [f"label={r.get('label')}", f"pid={r.get('pid')}", f"started={r.get('started')}"]
+    if r.get("held_min") is not None:
+        parts.append(f"held={r['held_min']}min")
+    if r.get("expect_min"):
+        parts.append(f"expect={r['expect_min']:g}min")
+    if r.get("max_min"):
+        parts.append(f"limit={r['max_min']:g}min")
+    if r.get("cpu_s") is not None:
+        parts.append(f"cpu={r['cpu_s']}s")
+    if r.get("log"):
+        q = r.get("log_quiet_min")
+        parts.append(f"log quiet {q}min" if q is not None else "log unreadable")
+    text = " ".join(parts)
+    if r.get("over"):
+        text += f" OVER {factor:g}x THE ESTIMATE: suspected hang, inspect it"
+    return text
 
 
 def status(args):
@@ -472,29 +624,23 @@ def status(args):
         print(e, file=sys.stderr)
         return 2
     lock_dir = opts["lock_dir"]
-    try:
-        names = sorted(n for n in os.listdir(lock_dir) if n.startswith("slot-") and n.endswith(".lock"))
-    except FileNotFoundError:
-        names = []
-    if not names:
-        print("no slots")
-    for n in names:
-        fd = os.open(os.path.join(lock_dir, n), os.O_RDWR)
-        try:
-            rec = read_record(fd)
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                print(f"{n[:-5]}: held label={rec.get('label')} pid={rec.get('pid')} started={rec.get('started')}")
-                continue
-            pgid = rec.get("pgid")
-            if pgid and group_alive(int(pgid)):
-                print(f"{n[:-5]}: held by an orphaned build pgid={pgid} label={rec.get('label')}")
-            else:
-                print(f"{n[:-5]}: free")
-        finally:
-            os.close(fd)
+    factor = opts["overrun_factor"]
+    reports = slot_reports(lock_dir, factor)
     waiting = live_tickets(lock_dir)
+    if args.json:
+        print(json.dumps({"overrun_factor": factor, "slots": reports, "waiting": [
+            {"label": t.get("label"), "pid": t.get("pid"), "asked": t.get("asked")}
+            for _, t in waiting]}))
+        return 0
+    if not reports:
+        print("no slots")
+    for r in reports:
+        if r["state"] == "held":
+            print(f"{r['slot']}: held {describe(r, factor)}")
+        elif r["state"] == "orphan":
+            print(f"{r['slot']}: held by an orphaned build pgid={r.get('pgid')} {describe(r, factor)}")
+        else:
+            print(f"{r['slot']}: free")
     if not waiting:
         print("waiting: none")
     for pos, (path, t) in enumerate(waiting, 1):
@@ -527,6 +673,8 @@ def waits(args):
               f"outcome={r.get('outcome')}" + (f" exit={r['exit']} build={r.get('build_s')}s" if "exit" in r else "")
               + (f" last_gate_reason={r['gate_reason']!r}" if r.get("gate_reason") else "")
               + (f" gate_unmeasured={r['gate_unmeasured']!r}" if r.get("gate_unmeasured") else "")
+              + (f" expect={r['expect_min']:g}min" if r.get("expect_min") else "")
+              + (f" limit={r['max_min']:g}min" if r.get("max_min") else "")
               + (f" signal={r['signal']}" if r.get("signal") else ""))
     return 0
 
@@ -538,12 +686,20 @@ def main():
     s = sub.add_parser("status")
     w = sub.add_parser("waits")
     w.add_argument("--last", type=int, default=20)
+    s.add_argument("--json", action="store_true", help="print the slots and waiters as JSON")
     for sp in (r, s, w):
         sp.add_argument("--config")
         sp.add_argument("--lock-dir")
     r.add_argument("--slots", type=int)
     r.add_argument("--wait-minutes", type=float)
     r.add_argument("--label", default="")
+    r.add_argument("--expect-minutes", type=float,
+                   help="your own estimate for this step; stored so a reader can compare the hold "
+                   "with it, and sets the limit at builds.overrun_factor (default 3) times it")
+    r.add_argument("--max-minutes", type=float,
+                   help="stop the command after this long (exit 78, \"timed out\"); 0 turns the "
+                   "limit off. Default: overrun_factor x --expect-minutes, or none")
+    r.add_argument("--log", help="the file the command writes, so a reader sees its last write")
     r.add_argument("--gate", help="shell command that must exit 0 after a slot is taken; prefer "
                    "--config with builds.gate_command, which needs no quoting")
     r.add_argument("--abort-at-pressure-level", type=int,

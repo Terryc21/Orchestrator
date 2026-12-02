@@ -93,8 +93,10 @@ says to stop, stop at a still point. The coordinator also compares your worktree
 at each check.
 
 Read first: <the row's ledger entry, its design file with SHA-256 to check; for a successor, the
-row's last READY note and, for a row worked in chunks, its carry-forward file
-<notes folder>/<row id>-CARRY.md instead of every earlier note>.
+row's last READY note and, for a row worked in chunks, the "Takeover summary" at the top of its
+carry-forward file <notes folder>/<row id>-CARRY.md, instead of every earlier note>. <For a row worked
+in chunks: "Read only the carry-forward file's Takeover summary; open the rest of that file only for
+an item the summary points you to.">
 
 <Only for a batch the user approved (SKILL.md step 2.6): "You have <n> rows, in this order:
 <for each: row id, one sentence on what done looks like, the files you own for it, what to read
@@ -109,12 +111,22 @@ line naming the rows not started, and stop. Never remove a worktree you made: th
 that when this session is archived.">
 <Otherwise leave this paragraph out.>
 
+<Only for a standby successor the user asked for before leaving (SKILL.md step 8, "Standby
+successor"): "You are a standby successor. Take your baseline (one get_usage reading), read nothing
+else, and wait idle until your coordinator sends you a line starting `go:` with the path of the
+READY note you take over from. Then read this brief's Read first list and that note, and start. If a
+message says you are not needed or stood down, stop without reading anything.">
+<Otherwise leave this paragraph out.>
+
 Worktree setup: <config worktree_setup steps, e.g. link an untracked secrets file>.
 
 Builds take turns. Run every build or test command through the build slot, never directly:
-  python3 -I "<skill dir>/scripts/build_slot.py" run --config "<absolute path of the project config>" --label "<short name>" -- <your command>
+  python3 -I "<skill dir>/scripts/build_slot.py" run --config "<absolute path of the project config>" --label "<short name>" --expect-minutes <your estimate> --log <the file your command writes> -- <your command>
 The config supplies the lock folder, slot count, wait time, gate and memory-pressure abort, so
-nothing needs quoting. Start it with your shell tool's own tracked background mode, never with a
+nothing needs quoting. Give every run your own estimate with --expect-minutes: the slot stops a run
+at three times it (builds.overrun_factor) and exits 78, "timed out", which is neither a pass nor a
+fail. Record it as timed out and do not rerun it unchanged: find out why first, or carry it forward.
+The coordinator's checks compare each held slot with its estimate. Start it with your shell tool's own tracked background mode, never with a
 shell "&": only a tracked run reports its end to you. Wait for it to exit: it may wait up to
 builds.lock_wait_minutes for a slot and then run a long build, both longer than a foreground
 command is allowed to run, and a foreground command cut off by its time limit loses the result.
@@ -122,6 +134,10 @@ A restart of your session ends background commands without a word: at the start 
 check that every background run or monitor you are waiting on still runs (its process, or
 `build_slot.py status`). If one is gone without a result, record it and start it again through the
 slot.
+Test scope: <the project's rule for how much to test, quoted from config `test_scope` or the
+project's own instructions, e.g. "focused tests and a build on each platform per fix; full suites once
+per round, at the handoff">. Run only what this line names for each chunk; a test beyond it holds the
+build slot that every other session waits on.
 Chain each round's test steps into one job: put every test step of a round (the focused run, each
 suite, the negative controls) in one script that runs them one after another, each through the
 build slot, and writes each step's result to its own file. Start that script once, in tracked
@@ -146,11 +162,25 @@ Keep build and test output out of your context: run each command in its quiet fo
 result through a summary (the project's result tool, or the last lines and the errors), and never
 paste or read a full log. Every logged line is re-read on every later call.
 
+Every clock time you write in a note, a checkpoint or a results file comes from `date`, run in the
+same command that writes it; never type a time, and never write a placeholder such as "06:4x".
+
 A quiet test run is not a stuck one: a full suite in its quiet form can print nothing for 20
 minutes or more and still pass. Never end a build or test you started because it is quiet, and
-never set a monitor that ends one. If a run has printed nothing for 60 minutes, check that its
-process still uses CPU (ps with its process id), send the coordinator one line with what you saw,
-and keep waiting; end it only when the coordinator says so.
+never set a monitor that ends one: the slot's time limit ends a run that hangs. If a run with no
+estimate has printed nothing for 60 minutes, check that its process still uses CPU (ps with its
+process id), send the coordinator one line with what you saw, and keep waiting;
+end it only when the coordinator says so.
+
+Run every break-the-fix check (a negative control) with break_check.py, never a script of your own:
+  python3 -I "<skill dir>/scripts/break_check.py" run --id <check name> --attempts "<notes folder>/<short name>-attempts.jsonl" --file <the file to break> --find <exact text> --replace <broken text> --build <compile-only command> --trial <one test that should catch it> --check <the run that should catch it> --expect-minutes <your estimate> --slot-config "<absolute path of the project config>" --label "<short name>"
+It applies the break only if the text matches exactly once, builds before testing, runs the one-test
+trial before the longer check, limits each run, and always restores the file and checks its hash.
+Each check gets two attempts. An attempt fails when the break does not apply or build, a run times
+out, or a run passes with the fix broken. After the second failed attempt the script runs nothing
+(exit 79): carry the check forward as an open item in your READY note,
+and never repair it a third time. Exit 80 means the file was not restored: stop and tell the
+coordinator at once.
 
 If you are told to wait (for your successor, a card or a decision), wait idle: read nothing and
 plan nothing ahead, since every read grows this session while nothing is built.

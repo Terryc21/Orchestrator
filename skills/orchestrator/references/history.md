@@ -259,3 +259,23 @@ reply; a card for a session that cannot prove it belongs).
 | The timer is set from the side sessions' own estimates (C5) | A 40-minute run cost two firings (at 30 and 60 minutes) where one at 45 would do |
 | A landed row's chain worktrees are checked with `discard-check` and offered for discard (R3-4) | One project reached 79 worktrees; about 44 older ones held 2 to 34 uncommitted edits each; an audit of 72 found 36 safe to discard (38.6 GB) and 36 holding work found nowhere else, though most of their rows had landed |
 | A destructive step the user asks a side session for directly runs the coordinator's checks first, skipping and naming what fails (R3-5) | On 12/01/2026 6:28 AM the user told the worktree audit session "Discard the 36 safe ones"; it removed them before the coordinator's owner check arrived, and 24 were working folders of sessions not yet archived (no data lost; branches kept) |
+
+## Proposals from run 4 (12/02/2026, built in a copy, not yet confirmed)
+
+Stuffolio Orc 2l sent seven proposals to the skill lane on 12/02/2026 on the user's word ("Send to
+Skill lane"). The user chose to have them built in a copy of `b230650` while run 4 finished on that
+bundle ("Build in a copy now"), and asked for an eighth: a standby successor started before the user
+leaves. A later run on the bundle that carries them confirms them.
+
+| Rule | Evidence |
+|---|---|
+| `build_slot.py --expect-minutes` stores the estimate and stops a run at `builds.overrun_factor` times it, exit 78 "timed out" (proposal 1) | A negative control estimated at 5 to 7 minutes hung for 62 minutes; nothing in the slot knew how long it should take |
+| The timer's builds line, and every wake's `--quick`, flag a slot held past the factor times its estimate (proposal 2) | A timer firing saw the slot held for 44 minutes and did not flag it (Stuffolio E-555); the side session, waiting on its run, never woke to make its own 60-minute check |
+| Two attempts per break-the-fix check, then carried forward (proposal 3) | About 103 minutes of slot time went to five attempts on one check: three breaks that did not build (Stuffolio E-554), the hang, and one pass with the fix broken |
+| `measure_ready.py brief --config` checks the brief's test wording against config `test_scope` and `brief_rules` (proposal 4) | Five briefs ordered both platforms' full suites per chunk against the project's rule of full suites once per round (Stuffolio E-553) |
+| `break_check.py`: one way to run a break-the-fix check (exact-once apply, build first, one-test trial, limited runs, restore with a hash check) (proposal 5) | Each builder wrote its own control script; one applied a break that did not compile three times before a build showed it |
+| A carry-forward file starts with a short takeover summary that successors read instead of the whole file (proposal 6) | Takeover reading cost 190,000 to 280,000 tokens per session, so each session carried one chunk where two would fit |
+| Times come from `date`; `measure_ready.py run-state` fails a placeholder time (proposal 7) | One run-state file held fifteen typed placeholders such as "04:4x", some ahead of the real time |
+| A standby successor started before the user leaves, sent `go:` when its predecessor's note arrives (the user's request) | The app refuses a start in a turn the user did not start: a READY note arrived at 11:57 PM and the next chunk's card waited 4 hours 22 minutes for the user's click |
+| The timer's firing runs `timer_check.py --fired` (R4-1) | At two firings the check read the timer that had just ended by design as "timer GONE" and prescribed the lost-timer path; the coordinator had to see through it each time |
+| `measure_ready.py check` fails a READY note without the "Other worktrees I made" row (R4-2) | Three of five notes on `b230650` left the row out, gave the fact in prose, and passed |

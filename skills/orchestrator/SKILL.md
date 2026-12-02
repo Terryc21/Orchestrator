@@ -174,6 +174,9 @@ when the user approved the start earlier in the same turn or left a standing per
   task id in the run-state file (step 0a).
 - **Present mode:** name each such card in the reply's top block ("Waiting for you in other
   sessions"), with the row and why it waits; the row starts when the user clicks.
+- **Messages are not starts.** A message to a session that is already running (`SendMessage` by its
+  id) is sent in any turn. That is what a standby successor rests on (step 0, "Away mode's starts"):
+  started while the user is here, it waits idle, and a `go:` message sets it working overnight.
 - **Away mode:** after the user leaves, every start is a card: queued rows and successors alike.
   List them first in the morning file, in the order to click them. Never start rows early, past
   `max_parallel_builders` or `max_running_sessions`, to get around this: the caps protect the machine
@@ -284,10 +287,23 @@ Also in that message:
   will not last the night. Ask the away budget on the same card ("Before you leave",
   `references/questions.md`): leave it on until a time or a number of further side sessions,
   whichever comes first, or turn it off now; record the answer on the run-state file's Limits line.
-  Two offers, while the user is still here:
+  Three offers, while the user is still here:
   - **Read-only rows to fill the night.** When every build row is likely to wait on the user
     overnight and approved read-only rows are queued, offer to start those now, within the caps:
     after the user leaves, a start is only a card for the morning.
+  - **A standby successor** (config `standby_successor`, default on). When a running side session
+    is likely to write its READY note while the user is away, and its row will need a successor
+    after it (a row worked in chunks, or a review round to prepare), offer to start that successor
+    now, from a brief with the standby paragraph (`references/brief.md`): it takes its baseline and
+    waits idle. When the predecessor's note is recorded (step 5), send the standby one line by id,
+    `go: <the READY note's path>`; a message reaches a running session in any turn, so nothing
+    waits for a click. If the note ends the row or leaves a decision only the user can make, send
+    `not needed: <why>` instead, and write it in the morning file. A standby counts toward
+    `max_sessions_per_run` and `max_running_sessions` from its start, takes no build slot until its
+    go, and may start only when the caps have room for it. *Why:* the app refuses `start_session`
+    in a turn the user did not start, so carry-on can write a hand-off overnight but not start it:
+    on 12/01-02/2026 a READY note arrived at 11:57 PM and the next chunk's card waited 4 hours 22
+    minutes for the user's click (Terry's request, 12/02/2026).
   - **Discards with archives.** If the user approves archiving any session now, ask in the same
     question whether to remove its kept worktree too, and run those discards while they are here
     (each raises an approval card, which an away turn cannot wait on; step 8).
@@ -325,12 +341,15 @@ in the order above.
 **The run-state file.** After the yes, write `<notes folder>/<this session's short name>-RUN-STATE.md`
 and keep it current: after every start, card, stand-down and recorded READY note, and at each still
 point. Rewrite a section when its state changes; never only append below an old state. Every time it
-records comes from `date` or a file's stamp (`stat`), read when the event is seen; write "~" only for
-an event this session did not see, and say so. It is what a successor coordinator reads instead of
+records comes from `date` or a file's stamp (`stat`), read when the event is seen, in the same
+command that writes the line; never a typed time or a placeholder such as "06:4x" (on 12/02/2026 one
+run-state file held fifteen, some ahead of the real time). Write "~" only for an event this session
+did not see, and say so. It is what a successor coordinator reads instead of
 this session's memory, and its overlap check is built from these lines, so at each timer firing run
 `python3 -I "<skill dir>/scripts/measure_ready.py" run-state <file>` with a `--session` for every side
 session this session started (`list_sessions`, finished ones too) and a `--card` for every card it
-proposed; a FAIL means add the missing line now. It holds:
+proposed; a FAIL means add the missing line now (a `times` FAIL: rewrite each placeholder from the
+event's own stamp, or "~" with why). It holds:
 - a `State:` line: "on", or "off at <time> (<why>)" once Orchestrator is turned off (step 8); and
   an "Off-ramps offered" line, each kind with its time and the user's answer;
 - this session's title and id; the notes folder new briefs name (for `notes_dir: "app"`, the full
@@ -472,8 +491,12 @@ kind of point (`references/questions.md`, "Off-ramps").
 **Every brief from the template, then checked.** Build each brief, a successor's included, from
 `references/brief.md`, never by copying an earlier brief: carry over only the row's own blocks (row,
 files, base, what to read first, open items). Write it to `<notes folder>/<short name>-BRIEF.md` and
-run `python3 -I "<skill dir>/scripts/measure_ready.py" brief <that file>` before its start or card.
-A FAIL means rebuild it from the template; never patch the named lines in. *Why:* 11 of 12 briefs in
+run `python3 -I "<skill dir>/scripts/measure_ready.py" brief <that file> --config <config>` before its
+start or card. A FAIL means rebuild it from the template; never patch the named lines in. Fill the
+brief's "Test scope" line with config `test_scope` word for word (or, without one, the project's own
+rule, quoted): the check fails a brief that lacks it, or whose wording matches a `brief_rules`
+pattern. *Why the test scope:* on 12/02/2026 five briefs ordered both platforms' full suites per
+chunk against the project's rule of full suites once per round, and nothing compared the two. *Why:* 11 of 12 briefs in
 the 11/26-27/2026 run were copied from older ones and lacked a line the template had gained.
 
 **The skill changes under a running side session** (the bundle commit moves mid-run): record the
@@ -509,8 +532,11 @@ refuses").
 - Do not poll. Side sessions report when they end a turn. The one exception is the timer in step
   4a, which catches the session that never will.
 - **A routine wake gets one line** (a progress or "still waiting" turn, or a notice that a side
-  session ended a turn with no note or question) and one command, `timer_check.py --quick`: the
-  timer is alive and the bundle is the recorded commit (a moved one is said at once). Full checks
+  session ended a turn with no note or question) and one command,
+  `timer_check.py --quick --config <config>`: the timer is alive, the bundle is the recorded commit
+  (a moved one is said at once), and no build slot is held past `builds.overrun_factor` (default 3)
+  times the estimate its side session gave (a FAIL there is a suspected hang: inspect it now, as
+  step 4a's timer does). Full checks
   run on the timer and on READY notes. *Why:* each wake re-reads the whole conversation (12/01/2026).
 - **A follow-up for a side session goes to that session** (`SendMessage` to its id): it has the
   context, unless the successor trigger in step 8 fires or step 4a calls for a successor; then it
@@ -541,8 +567,9 @@ morning file's "Stalled or failed" section in away mode.
 **The timer.** While any side session is running, keep one wake-up pending: a background command
 the harness re-invokes you from when it exits (for example, a background shell command that waits
 `check_interval_minutes`, default 30, and exits). Each time it fires, run the checks below in one
-command, `python3 -I "<skill dir>/scripts/timer_check.py"` with the run-state file, the config and
-the same `--session`, `--card` and `--row` arguments its parts take (it runs the run-state, file,
+command, `python3 -I "<skill dir>/scripts/timer_check.py" --fired` with the run-state file, the
+config and the same `--session`, `--card` and `--row` arguments its parts take (`--fired` because the
+timer that woke you has ended by design; without it, its pid reads as lost) (it runs the run-state, file,
 load, slot, simulator and bundle checks and prints a five-line summary; `--verbose` when a line needs
 its detail); then the stall check (`list_sessions`), this session's own context reading (step 8),
 and, from `checkpoint_from_tokens`, look for a STEP line in the run-state file's Log since the last
@@ -550,7 +577,19 @@ firing (none: write the step now). Then start the next timer. **Set it from the 
 estimates:** when every running side session has said how long its current step takes (the brief
 asks for this when it waits on a background job), wait that long plus 5 minutes instead of
 `check_interval_minutes`, never longer than `stall_minutes`. Stop the timer when no side
-session is running. The timer cannot act while a card is open ("While side sessions run, a card
+session is running.
+
+**A held slot past its estimate is a suspected hang, at every firing and every wake.** Side sessions
+run each build and test with `--expect-minutes` (the brief asks for it), and `build_slot.py` stops a
+run at `builds.overrun_factor` (default 3) times that estimate on its own, exit 78, "timed out". The
+timer's builds line, and `--quick` with `--config`, FAIL when a hold passes that multiple (a run
+started without a limit, or one whose limit is set higher): it names the hold, the estimate, the
+run's CPU time and its log's last write. Inspect it then: the process, its CPU, the log. Ask its side
+session in one line, and tell it to stop the run by exact process ids only if it is hung. Never
+wait for `stall_minutes` on a run with an estimate. *Why:* on 12/02/2026 a negative control
+estimated at 5 to 7 minutes held the slot for 62 minutes; a firing that saw it held for 44 minutes
+did not flag it, and the side session, waiting on its run, never woke to check (Stuffolio Orc 2l,
+proposals 1 and 2). The timer cannot act while a card is open ("While side sessions run, a card
 stops the run").
 
 **Check the timer at the start of every turn.** A restart of the app or of this session ends
@@ -694,6 +733,15 @@ hand. Before recording anything, each of these must hold:
 Any mismatch: record nothing for that row, send the side session the mismatch, and wait for its
 corrected note, at most `max_corrected_notes` times (step 4a).
 
+**A break-the-fix check gets two attempts.** Side sessions run each one with
+`scripts/break_check.py`, which records every attempt in `<notes folder>/<short name>-attempts.jsonl`
+and runs nothing after two failed attempts (a break that did not apply or build, a run that timed
+out, or a run that passed with the fix broken). A note that carries a check forward for that reason
+is complete, not a mismatch: record the check as an open item for the next chunk or the user, and
+never brief a third repair of the same check unless the code under it has changed since. *Why:* on
+12/02/2026 one check cost about 103 minutes of build-slot time over five attempts (proposals 3 and
+5).
+
 ### 6. Record
 
 In this order, each write reported in one line with its path:
@@ -798,14 +846,23 @@ transcript is not kept forever.
 **Successors.** Start one only at a still point (carry-on's step 0), from a brief built from the
 template (step 3) that carries the row's last READY note and open items (and, for a review round,
 the reviewer's response). In a turn the user did not start, the start is a card ("Starts the app
-refuses").
+refuses"), unless a **standby successor** is already running for the row (step 0, "Away mode's
+starts"): then send it `go: <the READY note's path>` instead, and record the go on the run-state
+file's line for it. Before the go, the predecessor is stood down as below, as for any successor.
 
 **A row worked in chunks keeps one carry-forward file.** For a row split into chunks across a chain
 of successors, keep `<notes folder>/<row id>-CARRY.md`. After each chunk's landing is recorded (step 6),
 update it: what landed (chunk, commit), what the chunk cost its session (tokens from its baseline to
 its READY note, which step 3 plans from), the open items and decisions still live, and what a later
-chunk must know; drop what is settled. A successor's brief has it read that file and the last READY
-note, not every earlier note. *Why:* successors that read every earlier note took over at 306,754
+chunk must know; drop what is settled. **Keep a takeover summary at its top**, rewritten after each
+chunk is recorded: a "## Takeover summary" section of at most `carry_summary_max_lines` (default 40)
+lines, with an "As of: <chunk>" line, that says only what the next chunk needs to start (the base,
+what is done, what is open, the decisions that bind it, and where in the file the detail is). Check it
+with `python3 -I "<skill dir>/scripts/measure_ready.py" carry <file> --config <config> --chunk <chunk>`
+before the successor's brief points at it. A successor's brief has it read that summary and the last
+READY note, not the whole file and not every earlier note; it opens the rest of the file only for an
+item the summary points to. *Why the summary:* on 12/02/2026 takeover reading still cost 190,000 to
+280,000 tokens per session, so each session carried one chunk where two would fit (proposal 6). *Why:* successors that read every earlier note took over at 306,754
 rising to 463,051 tokens across five chunks, halving the work each could do (11/26-27/2026).
 
 **Stand the old session down first.** A message queued to a stopped session wakes it, and it can

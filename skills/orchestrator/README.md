@@ -65,6 +65,39 @@ while you are away are acted on and leave it away. Orchestrator stays on until y
 off-ramp you accept turns it off, or the limit you set before leaving is reached. Your progress
 is saved; re-enter `/orchestrator` to pick it back up.
 
+## Working around the app's limits
+
+Some limits come from the Claude desktop app, not from the skill. These are the ones a run meets
+most often, and what the skill does about each.
+
+- **At night, a new session waits for your click.** The app starts a session only in a turn you
+  started. A turn woken by a timer, a background job or another session's report can only propose
+  one, as a card. carry-on can write a hand-off while you sleep, but it cannot start the next
+  session, so a run that needs a new session stops there until you return. The skill works around
+  this before you leave:
+  - **A standby successor.** The "Before you leave" card offers to start the next session on a row
+    now, while you are here (config `standby_successor`). It reads nothing and waits. When the
+    session before it reports, the coordinator sends it a `go:` message and it carries on by itself:
+    messages reach a running session in any turn, only starts are refused. It counts against the
+    session limits from the moment it starts.
+  - **Read-only rows to fill the night.** Approved rows that build nothing can be started before you
+    leave, so the night is not idle while build rows wait.
+  - Anything that still needs a start is listed first in the morning file, in the order to click.
+- **A scheduled wake does not get around it.** A turn started by a scheduled task is not yours
+  either. It can check on the run, but any start it needs is still a card.
+- **A restart of the app stops background timers without a word.** Every coordinator turn checks
+  that its timer is still alive and starts a new one if not. After a restart nothing wakes the run
+  until a turn arrives, and the morning file says what was interrupted.
+- **A side session waiting on a long test cannot watch it.** It wakes only when the run ends, so a
+  run that hangs would hold the build slot until someone looks. Each run is given its own estimate
+  (`build_slot.py --expect-minutes`), the slot stops it at three times that and reports "timed out"
+  (exit 78), and the coordinator's checks flag any slot held past that point.
+- **Every wake re-reads the whole conversation.** Side sessions chain a round's test steps into one
+  job, so a round costs the coordinator one wake, and a routine wake gets one line and one command.
+- **Context fills up.** Sessions hand off at the limits above. A task split across several sessions
+  keeps one carry-forward file that starts with a short takeover summary, so each new session reads
+  the summary instead of everything that came before.
+
 ## How questions reach you (present mode)
 
 Everything comes to you in the coordinator's session, as option cards. You should not have to leave
@@ -116,9 +149,11 @@ decision for you, and never ends a process it did not start.
 | `references/revisit.md` | The checklist to answer after every 2 to 3 runs (not read during a run) |
 | `revisits/` | The dated answers to that checklist |
 | `config.example.json` | A filled-in config |
-| `scripts/build_slot.py` | Runs a build only when a slot is free and the machine gate passes; stops it under critical memory pressure |
+| `scripts/build_slot.py` | Runs a build only when a slot is free and the machine gate passes; stops it under critical memory pressure, or at three times its estimate |
 | `scripts/machine_gate.py` | Checks memory pressure, CPU, disk space and competing processes before a build |
-| `scripts/measure_ready.py` | Re-measures what a side session's report claims, fingerprints its worktree, checks running rows' file sets, and checks a brief against the template before it starts |
+| `scripts/measure_ready.py` | Re-measures what a side session's report claims, fingerprints its worktree, checks running rows' file sets, checks a brief against the template and the project's test rules before it starts, checks a carry-forward file's takeover summary, and finds typed placeholder times in a run-state file |
+| `scripts/timer_check.py` | Runs the coordinator's timer checks in one command, including slots held past their estimate |
+| `scripts/break_check.py` | Runs a break-the-fix check the same way every time, with two attempts per check |
 | `hooks/suggest_orchestrator.py` | Suggests typing `/orchestrator` when a prompt describes this pattern |
 
 ## Tests

@@ -3,8 +3,9 @@
 
   measure_ready.py check NOTE [--config CONFIG] [--no-fingerprint]
   measure_ready.py worktree-hash WORKTREE
-  measure_ready.py brief BRIEF
-  measure_ready.py run-state RUN_STATE --session ID [--session ID ...] [--card TASK_ID ...]
+  measure_ready.py brief BRIEF [--config CONFIG]
+  measure_ready.py run-state RUN_STATE [--session ID ...] [--card TASK_ID ...]
+  measure_ready.py carry CARRY [--config CONFIG] [--chunk NAME]
   measure_ready.py overlap --row LABEL WORKTREE [OWNED ...] [--row ...] [--stack A,B] [--ignore GLOB]
                            [--config CONFIG]
   measure_ready.py discard-check WORKTREE --ref REF [--base COMMIT] [--patch PATCH ...] [--ignore GLOB]
@@ -30,6 +31,10 @@ Checks:
                from the scale (config `likelihood_levels`, else references/likelihood.md's words);
                FAIL names each row that does not. A clean table reports INFO, not PASS, so it never
                turns an otherwise unmeasured note into a pass
+  other-worktrees  the note's "Paths, hashes, ids" table has the "Other worktrees I made" row, naming
+               each worktree beyond its own or "none" (FAIL when the row is missing; INFO when it is
+               there, so it never turns an otherwise unmeasured note into a pass). On 12/02/2026 three
+               of five notes left the row out, gave the fact in prose, and passed (R4-2)
   checkpoint   INFO only: the context reading at which the side session first wrote its checkpoint
                file (the note's "checkpoint first written at <tokens>") against the config's
                checkpoint_from_tokens (default 200000); says how late it was, or that the note
@@ -61,6 +66,11 @@ from an earlier one cannot miss a line the template gained since:
   placeholder  FAIL names each one-line template field ("<short name>", "<commit>") left unfilled
   never        FAIL names each item of SKILL.md's shared Never list the brief does not carry as
                SKILL.md words it now (a brief copied from an older brief carries an older list)
+  test scope   with --config: FAIL when the config's `test_scope` text is not in the brief word for
+               word, and FAIL for each config `brief_rules` entry whose "forbid" pattern (a regular
+               expression, case ignored) matches the brief, naming the rule it breaks. On
+               12/02/2026 five briefs ordered both platforms' full suites per chunk against the
+               project's rule of full suites once per round, and nothing checked the wording
 Exit 1 on any FAIL. Before 11/27/2026, 11 of 12 successor briefs copied from older briefs lacked the
 READY-by-SendMessage paragraph.
 
@@ -70,6 +80,17 @@ missed one (finding 5, 11/30/2026):
   sessions     FAIL names each --session id (from list_sessions: every side session this
                coordinator started, finished ones included) the file does not contain
   cards        FAIL names each --card task id the file does not contain
+  times        FAIL names each clock time written as a placeholder ("06:4x", "6:5?"), which
+               means a time was typed instead of read from `date` (12/02/2026: five such times in
+               one run-state file, some ahead of the real time); always run
+Exit 1 on any FAIL.
+
+carry checks a chunked row's carry-forward file before a successor's brief points at it (SKILL.md
+step 8), so a successor reads a short summary instead of the whole file:
+  summary      FAIL unless the file starts (after its title) with a "## Takeover summary" section
+  size         FAIL when that section is longer than config `carry_summary_max_lines` (default 40)
+  current      with --chunk: FAIL unless the section's "As of:" line names that chunk, so a summary
+               not rewritten after the last chunk is caught
 Exit 1 on any FAIL.
 
 discard-check says whether a worktree of a landed row's chain (a builder's, a rebase, a
@@ -135,10 +156,19 @@ BRIEF_REQUIRED = [
     "name each one beyond your own",
     "A destructive step the user asks you for directly",
     "name each skipped one and why",
+    "Give every run your own estimate with --expect-minutes",
+    "Run only what this line names for each chunk",
+    "Run every break-the-fix check (a negative control) with break_check.py",
+    "never repair it a third time",
+    "Every clock time you write in a note, a checkpoint or a results file comes from `date`",
 ]
 PLACEHOLDER = re.compile(r"<[^<>\n]{1,80}>")
 # Fields the side session fills, or that stay literal in the batch paragraph's per-row commands.
-SIDE_SESSION_FIELDS = {"<your command>", "<your worktree>", "<row>", "<the new commit>"}
+SIDE_SESSION_FIELDS = {"<your command>", "<your worktree>", "<row>", "<the new commit>",
+                       "<your estimate>", "<the file your command writes>", "<check name>",
+                       "<the file to break>", "<exact text>", "<broken text>",
+                       "<compile-only command>", "<one test that should catch it>",
+                       "<the run that should catch it>"}
 BRIEF_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
                               "references", "brief.md")
 SKILL_MD = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "SKILL.md")
@@ -243,6 +273,22 @@ def check_likelihood(text, cfg):
                f"{', '.join(levels)}: " + "; ".join(bad))
     else:
         report("INFO", "likelihood", f"{len(rows)} row(s), each on the scale")
+
+
+def check_other_worktrees(text):
+    section = re.search(r"^## Paths, hashes, ids[^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    if not section:
+        report("SKIP", "other-worktrees", "note has no '## Paths, hashes, ids' section")
+        return
+    rows = [ln.strip() for ln in section.group(1).splitlines() if ln.strip().startswith("|")]
+    row = next((r for r in rows if r.strip("| ").lower().startswith("other worktrees i made")), None)
+    if row is None:
+        report("FAIL", "other-worktrees", "the 'Paths, hashes, ids' table has no 'Other worktrees I made' "
+               "row; add it, naming each worktree beyond your own, or \"none\"")
+        return
+    cells = [c.strip() for c in row.strip("|").split("|")]
+    body = " ".join(cells[1:]).strip()
+    report("INFO", "other-worktrees", f"other worktrees: {body[:160] or '(empty)'}")
 
 
 def line_path_after(text, label):
@@ -589,6 +635,38 @@ def shared_never_items(path=SKILL_MD):
     return [i.rstrip(";.") for i in items]
 
 
+def check_test_scope(text, flat, cfg):
+    """The brief's test wording against the project's own rule (proposal 4, 12/02/2026)."""
+    scope = (cfg.get("test_scope") or "").strip()
+    rules = cfg.get("brief_rules") or []
+    if not scope and not rules:
+        return
+    if scope:
+        if squash(scope) in flat:
+            report("PASS", "test scope", "the config's test_scope is in the brief word for word")
+        else:
+            report("FAIL", "test scope", "the brief does not carry config test_scope word for word: "
+                   f"{scope[:120]}")
+    broken = []
+    for r in rules:
+        pattern = r.get("forbid")
+        if not pattern:
+            continue
+        try:
+            m = re.search(pattern, flat, re.IGNORECASE)
+        except re.error as e:
+            report("FAIL", "test scope", f"brief_rules entry {r.get('name') or pattern!r} is not a "
+                   f"valid pattern: {e}")
+            continue
+        if m:
+            broken.append(f"{r.get('name') or 'rule'}: \"{m.group(0)[:80]}\" breaks "
+                          f"\"{(r.get('rule') or '').strip()[:120]}\"")
+    if broken:
+        report("FAIL", "test scope", "; ".join(broken))
+    elif rules:
+        report("PASS", "test scope", f"no wording breaks the {len(rules)} brief rule(s)")
+
+
 def brief(a):
     with open(a.brief, encoding="utf-8") as f:
         text = f.read()
@@ -613,6 +691,7 @@ def brief(a):
                    + " | ".join(s[:70] for s in stale))
         else:
             report("PASS", "never", f"all {len(never)} shared Never items match SKILL.md")
+    check_test_scope(text, flat, load_config(getattr(a, "config", None)))
     try:
         block = template_block()
         problem = "" if block else "it has no ```text block"
@@ -655,9 +734,22 @@ def info_checkpoint(text, cfg):
                "note does not say when its checkpoint file was first written")
 
 
+PLACEHOLDER_TIME = re.compile(r"(?<![\w:])\d{1,2}:[0-5]?[xX?]{1,2}(?![\w])")
+
+
+def check_times(text, where):
+    found = sorted(set(PLACEHOLDER_TIME.findall(text)))
+    if found:
+        report("FAIL", "times", f"{len(found)} placeholder time(s) in {where}: {', '.join(found[:10])}; "
+               "write times from `date` in the same command that writes the line")
+    else:
+        report("PASS", "times", f"no placeholder times in {where}")
+
+
 def run_state(a):
     with open(a.run_state, encoding="utf-8") as f:
         text = f.read()
+    check_times(text, "the run-state file")
     for kind, ids in (("sessions", a.session), ("cards", a.card)):
         if not ids:
             continue
@@ -665,9 +757,43 @@ def run_state(a):
         report("FAIL" if missing else "PASS", kind,
                f"{len(ids) - len(missing)} of {len(ids)} named"
                + (f"; not in the file: {', '.join(missing)}" if missing else ""))
-    if not results:
-        print("---- nothing to compare: pass --session or --card")
-        return 3
+    if not (a.session or a.card):
+        print("---- no sessions or cards compared: pass --session or --card")
+        return 1 if "FAIL" in results else 3
+    return 1 if "FAIL" in results else 0
+
+
+DEFAULT_CARRY_SUMMARY_MAX_LINES = 40
+AS_OF = re.compile(r"^\s*\**As of:?\**:?\s*(.+?)\s*$", re.M)
+
+
+def carry(a):
+    with open(a.carry, encoding="utf-8") as f:
+        text = f.read()
+    cfg = load_config(a.config)
+    limit = int(cfg.get("carry_summary_max_lines") or DEFAULT_CARRY_SUMMARY_MAX_LINES)
+    sections = [m.start() for m in re.finditer(r"(?m)^## ", text)]
+    first = sections[0] if sections else -1
+    if first < 0 or not text[first:].startswith("## Takeover summary"):
+        report("FAIL", "summary", "the file does not start with a \"## Takeover summary\" section; "
+               "write one at the top so a successor reads it instead of the whole file")
+    else:
+        end = sections[1] if len(sections) > 1 else len(text)
+        body = [l for l in text[first:end].splitlines()[1:] if l.strip()]
+        report("PASS", "summary", f"Takeover summary present ({len(body)} lines)")
+        report("FAIL" if len(body) > limit else "PASS", "size",
+               f"{len(body)} lines (limit {limit})"
+               + ("; shorten it: move settled detail below" if len(body) > limit else ""))
+        if a.chunk:
+            m = AS_OF.search(text[first:end])
+            if not m:
+                report("FAIL", "current", "the summary has no \"As of:\" line naming its chunk")
+            elif a.chunk.lower() in m.group(1).lower():
+                report("PASS", "current", f"as of {m.group(1)}")
+            else:
+                report("FAIL", "current", f"the summary is as of {m.group(1)!r}, not {a.chunk}: "
+                       "rewrite it for the chunk just recorded")
+    print(f"---- {results.count('FAIL')} failed, {results.count('PASS')} passed")
     return 1 if "FAIL" in results else 0
 
 
@@ -679,6 +805,7 @@ def check(a):
     check_worktree(text)
     check_fingerprint(text, cfg, a.no_fingerprint)
     check_likelihood(text, cfg)
+    check_other_worktrees(text)
     info_checkpoint(text, cfg)
     info_processes(cfg)
     info_slots(a.config)
@@ -705,6 +832,11 @@ def main():
     w.add_argument("worktree")
     b = sub.add_parser("brief")
     b.add_argument("brief")
+    b.add_argument("--config", help="the project config: its test_scope and brief_rules are checked")
+    cy = sub.add_parser("carry")
+    cy.add_argument("carry")
+    cy.add_argument("--config")
+    cy.add_argument("--chunk", help="the chunk just recorded; the summary's As of line must name it")
     o = sub.add_parser("overlap")
     o.add_argument("--row", action="append", nargs="+", required=True, metavar="ITEM",
                    help="LABEL WORKTREE [OWNED ...]: one per running row; OWNED are repo-relative "
@@ -733,6 +865,8 @@ def main():
         return discard_check(a)
     if a.cmd == "run-state":
         return run_state(a)
+    if a.cmd == "carry":
+        return carry(a)
     if a.cmd == "overlap":
         return overlap(a)
     if a.cmd == "brief":

@@ -29,6 +29,17 @@
   "coordinator_successor_after_takeover_tokens": 500000,
   "coordinator_successor_hard_ceiling_tokens": 850000,
   "checkpoint_from_tokens": 200000,
+  "carry_summary_max_lines": 40,
+  "standby_successor": true,
+
+  "test_scope": "Focused tests and a build on each platform per fix, with a break-the-fix check; full suites once per round, at the handoff.",
+  "brief_rules": [
+    {
+      "name": "full suites per chunk",
+      "forbid": "full suites? (per|for each|after each|in each) chunk",
+      "rule": "Full suites run once per round, at the handoff."
+    }
+  ],
 
   "builds": {
     "max_parallel_builders": 3,
@@ -39,7 +50,8 @@
     "watch_disks": [],
     "abort_at_pressure_level": 0,
     "abort_after_seconds": 60,
-    "abort_grace_seconds": 30
+    "abort_grace_seconds": 30,
+    "overrun_factor": 3
   },
 
   "limits": {

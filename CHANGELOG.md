@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+- **Run 4's proposals, and a standby successor (12/02/2026; built in a copy of `b230650` while run 4
+  finished on it, the user's choice by card).** Evidence in `references/history.md`, "Proposals from
+  run 4". To be confirmed by a run on the bundle that carries them.
+  - Time limits on builds and tests (proposals 1 and 2). `build_slot.py run --expect-minutes E`
+    stores the estimate and stops the run at `builds.overrun_factor` (default 3) times it: exit 78,
+    "timed out", neither a pass nor a fail. `--max-minutes` sets the limit directly; `--log` names the
+    file to watch. `build_slot.py status` shows each hold against its estimate (`--json` too), and
+    `timer_check.py` (the timer, and `--quick --config` on every wake) fails a hold past the factor
+    with its CPU time and its log's last write. Before: a hung test held the build slot for an hour
+    and nobody was told. After: it is stopped at three times its estimate, and flagged on the next wake.
+  - Break-the-fix checks (proposals 3 and 5). New `scripts/break_check.py`: applies the break only
+    if its text matches exactly once, builds before testing, runs a one-test trial first, limits
+    each run, always restores the file and checks its hash, and records each attempt. Two failed
+    attempts per check, then it runs nothing (exit 79) and the check is carried forward. Before: one
+    check took five attempts and about 103 minutes. After: at most two, each stopped early when the
+    break is malformed.
+  - Test wording in briefs (proposal 4). A "Test scope" line in the brief template, filled from new
+    config `test_scope`; `measure_ready.py brief --config` fails a brief without it, or one whose
+    wording matches a config `brief_rules` pattern. Before: briefs could order full suites per chunk
+    against the project's rule. After: such a brief fails its check before it starts.
+  - Takeover summary (proposal 6). A carry-forward file starts with a "Takeover summary" of at most
+    `carry_summary_max_lines` (default 40) lines that successors read instead of the whole file;
+    `measure_ready.py carry --chunk` checks it is there, short and current.
+  - Clock times (proposal 7). `measure_ready.py run-state` fails a typed placeholder time such as
+    "04:4x"; briefs say every time comes from `date`.
+  - Standby successor (the user's request). The "Before you leave" card offers to start a row's next
+    session before the user leaves (config `standby_successor`, default on). It waits idle; when its
+    predecessor's READY note is recorded, the coordinator sends it `go:` and it carries on. Before:
+    the app refuses a start in a turn the user did not start, so a note at 11:57 PM waited until the
+    user clicked at 4:21 AM. After: the next chunk starts overnight.
+  - README: a new section, "Working around the app's limits".
+  - Two run-4 findings (the user's card, 12/02/2026: "Add R4-1, R4-2, then commit"). R4-1:
+    `timer_check.py --fired` for the timer's own firing, so a timer that ended by design no longer
+    reads as "timer GONE" and the lost-timer path. R4-2: `measure_ready.py check` fails a READY note
+    whose "Paths, hashes, ids" table lacks the "Other worktrees I made" row.
+
 - **Run 3's findings (12/01/2026; run 3 on `d6f9f01` counts as evidence only, the user's decision by
   card).** Evidence in `references/history.md`, "Fixes from run 3".
   - On until you turn it off (R3-3 A; the user chose all four recommended options). One

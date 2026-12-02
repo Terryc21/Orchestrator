@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the coordinator's timer checks in one command and print a short summary (SKILL.md step 4a).
 
-  timer_check.py --quick [--pid-file FILE] [--expect-head COMMIT] [--skill-dir DIR]
+  timer_check.py --quick [--config CONFIG] [--pid-file FILE] [--expect-head COMMIT] [--skill-dir DIR]
   timer_check.py --run-state FILE --config CONFIG [--session ID ...] [--card TASK_ID ...]
                  [--row LABEL WORKTREE [OWNED ...] ...] [--stack A,B ...] [--ignore GLOB ...]
                  [--pid-file FILE] [--expect-head COMMIT] [--skill-dir DIR] [--verbose]
@@ -14,13 +14,24 @@ prints one line per area, so a firing adds five lines:
   files      measure_ready.py overlap: no row changed a file outside its list, none shared
   machine    machine_gate.py report: memory pressure against limits.stop_at_pressure_level, each
              builds.watch_disks entry's use, booted simulators against limits.max_booted_simulators
-  builds     build_slot.py status: slots held and requests waiting
-  timer      the timer's pid file is alive (kill -0), and the skill bundle's commit equals the one
+  builds     build_slot.py status: slots held and requests waiting; FAIL when a slot has been held
+             longer than builds.overrun_factor (default 3) times the estimate its side session gave
+             (--expect-minutes), with the hold, the estimate, the run's CPU time and its log's last
+             write: a suspected hang to inspect now, not at the next stall reading
+  timer      the timer's pid file is alive (kill -0), or, with --fired, that the timer has ended as
+             it should when it fires, and the skill bundle's commit equals the one
              the run-state file recorded (--expect-head), with no uncommitted change in the skill
              folder. A moved bundle is the user's to hear about at once (SKILL.md step 3)
 
+Run it with --fired when the timer itself woke you: a timer that has just fired has exited by
+design, and without --fired its pid reads as "timer GONE" and sends you down the lost-timer path
+(R4-1, 12/01/2026: two firings in one run read that way). Every other turn omits --fired.
+
 Each line starts PASS, FAIL or INFO (nothing to measure). --verbose also prints each check's own
-output. --quick prints only the timer line, as one line: the routine-wake check (SKILL.md step 4).
+output. --quick prints the timer line, the routine-wake check (SKILL.md step 4); with --config it
+also prints the builds line, so every wake compares each held slot with its estimate. *Why:* on
+12/02/2026 a negative control estimated at 5 to 7 minutes held the slot for 62 minutes, and a timer
+firing that saw it held for 44 minutes did not flag it (Stuffolio Orc 2l, proposal 2).
 The stall check (list_sessions) and the context reading (get_usage) are app tools, not shell
 commands, so the coordinator runs them beside this.
 
@@ -61,10 +72,17 @@ def timer_and_bundle(a):
             with open(a.pid_file) as f:
                 pid = int(f.read().strip())
             os.kill(pid, 0)
-            parts.append(f"timer alive (pid {pid})")
+            if a.fired:
+                parts.append(f"timer still running (pid {pid}) though it fired: stop it, then start "
+                             "the next one")
+            else:
+                parts.append(f"timer alive (pid {pid})")
         except (OSError, ValueError):
-            failed = True
-            parts.append(f"timer GONE ({a.pid_file}): write \"timer lost\" and start a new one")
+            if a.fired:
+                parts.append("timer fired and ended, as it should: start the next one")
+            else:
+                failed = True
+                parts.append(f"timer GONE ({a.pid_file}): write \"timer lost\" and start a new one")
     else:
         parts.append("timer not checked (no --pid-file)")
     skill = a.skill_dir or os.path.dirname(HERE)
@@ -170,16 +188,44 @@ def machine(a, cfg):
 
 
 def builds(a):
-    code, out, err = script("build_slot.py", "status", "--config", a.config)
+    code, out, err = script("build_slot.py", "status", "--json", "--config", a.config)
     verbose(a, out + err)
-    if code != 0:
+    try:
+        rep = json.loads(out) if code == 0 else None
+    except ValueError:
+        rep = None
+    if rep is None:
         line("INFO", "builds", f"build_slot status failed: {(err or out).strip()[:160]}")
         return
-    held = [l.split(":", 1)[0] + " " + l.split("label=", 1)[-1].split()[0] for l in out.splitlines()
-            if ": held" in l]
-    waiting = [l for l in out.splitlines() if l.startswith("waiting ") and not l.startswith("waiting:")]
-    line("INFO", "builds", (("held: " + ", ".join(held)) if held else "no slot held")
-         + f"; {len(waiting)} waiting")
+    factor = rep.get("overrun_factor") or 3
+    held, over = [], []
+    for r in rep.get("slots") or []:
+        if r.get("state") == "free":
+            continue
+        text = f"{r['slot']} {r.get('label') or '-'}"
+        if r.get("held_min") is not None:
+            text += f" {r['held_min']:g} min"
+            if r.get("expect_min"):
+                text += f" of {r['expect_min']:g} expected"
+        if r.get("state") == "orphan":
+            text += " (orphaned build)"
+        held.append(text)
+        if r.get("over"):
+            detail = [f"{r['slot']} {r.get('label') or '-'} held {r['held_min']:g} min, over "
+                      f"{factor:g} x its {r['expect_min']:g}-min estimate"]
+            detail.append(f"cpu {r['cpu_s']:g} s" if r.get("cpu_s") is not None else "cpu unmeasured")
+            if r.get("log"):
+                q = r.get("log_quiet_min")
+                detail.append(f"log last written {q:g} min ago" if q is not None else "log unreadable")
+            detail.append(f"pid {r.get('pid')}, group {r.get('pgid')}")
+            over.append(", ".join(detail))
+    waiting = len(rep.get("waiting") or [])
+    if over:
+        line("FAIL", "builds", "suspected hang: " + "; ".join(over) + ": inspect it now (process, "
+             "CPU, log); ask its side session in one line")
+    else:
+        line("PASS" if held else "INFO", "builds", (("held: " + ", ".join(held)) if held else
+                                                   "no slot held") + f"; {waiting} waiting")
 
 
 def verbose(a, text):
@@ -190,7 +236,8 @@ def verbose(a, text):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--quick", action="store_true", help="only the timer and bundle line")
+    p.add_argument("--quick", action="store_true",
+                   help="the timer and bundle line, plus the builds line when --config is given")
     p.add_argument("--run-state")
     p.add_argument("--config")
     p.add_argument("--session", action="append", default=[], metavar="ID")
@@ -199,12 +246,16 @@ def main():
     p.add_argument("--stack", action="append", default=[], metavar="A,B")
     p.add_argument("--ignore", action="append", default=[], metavar="GLOB")
     p.add_argument("--pid-file")
+    p.add_argument("--fired", action="store_true",
+                   help="the timer woke this turn: its process has ended by design, not been lost")
     p.add_argument("--expect-head", help="the bundle commit the run-state file records")
     p.add_argument("--skill-dir", help="default: the folder this script belongs to")
     p.add_argument("--verbose", action="store_true")
     a = p.parse_args()
     if a.quick:
         timer_and_bundle(a)
+        if a.config:
+            builds(a)
         return 1 if "FAIL" in LINES else 0
     if not (a.run_state and a.config):
         p.error("--run-state and --config are needed unless --quick")

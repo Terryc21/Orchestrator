@@ -1741,3 +1741,478 @@ class DiscardCheckTests(unittest.TestCase):
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("missing", r.stdout)
+
+
+BREAK = SCRIPTS / "break_check.py"
+# One "minute" is one second in these tests, so a limit of 3 x 1 "minute" passes in 3 seconds.
+QUICK_MIN = dict(FAST, BUILD_SLOT_MINUTE_SECONDS="1")
+
+
+class SlotLimitTests(unittest.TestCase):
+    """Proposals 1 and 2 (12/02/2026): a negative control estimated at 5 to 7 minutes hung for 62,
+    and nothing in the slot knew how long it should take."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.locks = self.dir / "locks"
+        self.procs = []
+
+    def tearDown(self):
+        for p in self.procs:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        self.tmp.cleanup()
+
+    def slot(self, *args, cmd, popen=False, config=None):
+        argv = [PY, "-I", str(SLOT), "run", "--lock-dir", str(self.locks), "--wait-minutes", "0.5",
+                "--abort-grace-seconds", "1", *args, "--", *cmd]
+        if config:
+            argv[4:4] = ["--config", str(config)]
+        if popen:
+            p = subprocess.Popen(argv, env=QUICK_MIN, stderr=subprocess.DEVNULL)
+            self.procs.append(p)
+            return p
+        return subprocess.run(argv, env=QUICK_MIN, capture_output=True, text=True, timeout=120)
+
+    def status_json(self, config=None):
+        argv = [PY, "-I", str(SLOT), "status", "--json", "--lock-dir", str(self.locks)]
+        if config:
+            argv += ["--config", str(config)]
+        out = subprocess.run(argv, env=QUICK_MIN, capture_output=True, text=True, timeout=30).stdout
+        return json.loads(out)
+
+    def last_wait(self):
+        return json.loads((self.locks / "waits.jsonl").read_text().splitlines()[-1])
+
+    def test_a_run_past_three_times_its_estimate_is_stopped_with_78(self):
+        start = time.time()
+        r = self.slot("--expect-minutes", "1", cmd=py_cmd("import time;time.sleep(30)"))
+        self.assertEqual(r.returncode, 78, r.stderr)
+        self.assertLess(time.time() - start, 20)
+        self.assertIn("timed out", r.stderr)
+        self.assertIn("neither a pass nor a fail", r.stderr)
+        rec = self.last_wait()
+        self.assertEqual(rec["outcome"], "timed-out")
+        self.assertEqual(rec["max_min"], 3)
+        self.assertEqual(rec["expect_min"], 1)
+
+    def test_the_factor_comes_from_the_config(self):
+        cfg = self.dir / "c.json"
+        cfg.write_text(json.dumps({"builds": {"lock_dir": str(self.locks), "overrun_factor": 2}}))
+        r = self.slot("--expect-minutes", "1", cmd=py_cmd("import time;time.sleep(30)"), config=cfg)
+        self.assertEqual(r.returncode, 78, r.stderr)
+        self.assertEqual(self.last_wait()["max_min"], 2)
+
+    def test_a_run_inside_its_limit_passes_its_code_through(self):
+        r = self.slot("--expect-minutes", "5", cmd=py_cmd("import sys;sys.exit(3)"))
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertEqual(self.last_wait()["outcome"], "ran")
+
+    def test_max_minutes_zero_turns_the_limit_off(self):
+        r = self.slot("--expect-minutes", "0.5", "--max-minutes", "0",
+                      cmd=py_cmd("import time;time.sleep(3)"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("max_min", self.last_wait())
+
+    def test_no_estimate_means_no_limit(self):
+        r = self.slot(cmd=py_cmd("import time;time.sleep(2)"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("max_min", self.last_wait())
+
+    def test_the_whole_group_is_stopped(self):
+        marker = self.dir / "child.pid"
+        code = ("import subprocess,sys,time;p=subprocess.Popen([sys.executable,'-c','import time;"
+                "time.sleep(60)']);open(sys.argv[1],'w').write(str(p.pid));time.sleep(60)")
+        r = self.slot("--expect-minutes", "1", cmd=py_cmd(code, str(marker)))
+        self.assertEqual(r.returncode, 78)
+        child = int(marker.read_text())
+        time.sleep(0.5)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(child, 0)
+
+    def test_status_reports_the_estimate_and_flags_a_hold_past_the_factor(self):
+        log = self.dir / "run.log"
+        log.write_text("start\n")
+        self.slot("--expect-minutes", "1", "--max-minutes", "0", "--log", str(log),
+                  cmd=py_cmd("import time;time.sleep(30)"), popen=True)
+        end = time.time() + 20
+        rep = None
+        while time.time() < end:
+            rep = self.status_json()
+            held = [s for s in rep["slots"] if s["state"] == "held"]
+            if held and held[0].get("held_min") is not None and held[0]["held_min"] > 3.5:
+                break
+            time.sleep(0.3)
+        slot = [s for s in rep["slots"] if s["state"] == "held"][0]
+        self.assertEqual(slot["expect_min"], 1)
+        self.assertTrue(slot["over"], slot)
+        self.assertEqual(os.path.realpath(slot["log"]), os.path.realpath(log))
+        self.assertIsNotNone(slot["log_quiet_min"])
+        text = subprocess.run([PY, "-I", str(SLOT), "status", "--lock-dir", str(self.locks)],
+                              env=QUICK_MIN, capture_output=True, text=True).stdout
+        self.assertIn("OVER 3x THE ESTIMATE", text)
+
+
+class TimerOverrunTests(unittest.TestCase):
+    """Proposal 2: every wake's --quick, given the config, flags a slot held past its estimate."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name).resolve()
+        self.locks = self.dir / "locks"
+        self.config = self.dir / "orchestrator.json"
+        self.config.write_text(json.dumps({"builds": {"lock_dir": str(self.locks)}}))
+        self.pid = self.dir / "timer.pid"
+        self.pid.write_text(str(os.getpid()))
+        self.procs = []
+
+    def tearDown(self):
+        for p in self.procs:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        self.tmp.cleanup()
+
+    def quick(self, *extra):
+        return subprocess.run([PY, "-I", str(TIMER), "--quick", "--pid-file", str(self.pid), *extra],
+                              capture_output=True, text=True, timeout=60, env=QUICK_MIN)
+
+    def hold(self, expect):
+        p = subprocess.Popen([PY, "-I", str(SLOT), "run", "--config", str(self.config), "--label",
+                              "nc", "--expect-minutes", str(expect), "--max-minutes", "0", "--",
+                              *py_cmd("import time;time.sleep(30)")], env=QUICK_MIN,
+                             stderr=subprocess.DEVNULL)
+        self.procs.append(p)
+        end = time.time() + 20
+        while time.time() < end:
+            if (self.locks / "slot-1.lock").exists() and "pgid" in (self.locks / "slot-1.lock").read_text():
+                return
+            time.sleep(0.2)
+
+    def test_quick_without_config_stays_one_line(self):
+        r = self.quick()
+        self.assertEqual(len(r.stdout.strip().splitlines()), 1, r.stdout)
+
+    def test_quick_with_config_passes_a_hold_inside_its_estimate(self):
+        self.hold(60)
+        r = self.quick("--config", str(self.config))
+        self.assertIn("builds: held: slot-1 nc", r.stdout)
+        self.assertNotIn("suspected hang", r.stdout)
+
+    def test_quick_with_config_fails_a_hold_past_three_times_its_estimate(self):
+        self.hold(1)
+        time.sleep(4)
+        r = self.quick("--config", str(self.config))
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL builds: suspected hang: slot-1 nc held", r.stdout)
+        self.assertIn("over 3 x its 1-min estimate", r.stdout)
+        self.assertIn("cpu", r.stdout)
+
+
+class BreakCheckTests(unittest.TestCase):
+    """Proposals 3 and 5: one way to run a break-the-fix check, two attempts per check."""
+
+    TEST = "python3 -c \"import m,sys; sys.exit(0 if m.f()==1 else 1)\""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.file = self.dir / "m.py"
+        self.file.write_text("def f():\n    return 1\n")
+        self.before = self.file.read_bytes()
+        self.attempts = self.dir / "notes" / "x-attempts.jsonl"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def bc(self, check_id, *args, check=None):
+        argv = [PY, "-I", str(BREAK), "run", "--id", check_id, "--attempts", str(self.attempts),
+                "--file", str(self.file), "--lock-dir", str(self.dir / "locks"),
+                "--check", check or self.TEST, *args]
+        return subprocess.run(argv, capture_output=True, text=True, timeout=120, cwd=self.dir,
+                              env=QUICK_MIN)
+
+    def results(self):
+        return [json.loads(l)["result"] for l in self.attempts.read_text().splitlines()]
+
+    def test_a_check_that_catches_the_break_exits_0_and_restores(self):
+        r = self.bc("c", "--find", "return 1", "--replace", "return 2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.file.read_bytes(), self.before)
+        self.assertEqual(self.results(), ["caught"])
+
+    def test_a_find_that_does_not_match_exactly_once_is_malformed_and_runs_nothing(self):
+        r = self.bc("c", "--find", "nothing like this", "--replace", "x")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("must match exactly once", r.stderr)
+        self.assertNotIn("check: running", r.stderr)
+        self.assertEqual(self.results(), ["malformed"])
+
+    def test_a_break_that_does_not_build_is_malformed_before_any_test(self):
+        r = self.bc("c", "--find", "return 1", "--replace", "return (", "--build",
+                    "python3 -m py_compile m.py")
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("check: running", r.stderr)
+        self.assertEqual(self.results(), ["malformed"])
+        self.assertEqual(self.file.read_bytes(), self.before)
+
+    def test_a_pass_with_the_fix_broken_is_a_failed_attempt(self):
+        r = self.bc("c", "--find", "return 1", "--replace", "return 1  # still right")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(self.results(), ["passed-broken"])
+
+    def test_a_trial_that_passes_stops_before_the_check(self):
+        r = self.bc("c", "--find", "return 1", "--replace", "return 2", "--trial", "true")
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("check: running", r.stderr)
+        self.assertEqual(self.results(), ["passed-broken"])
+
+    def test_a_hang_is_timed_out_and_the_file_restored(self):
+        r = self.bc("c", "--find", "return 1", "--replace", "return 2", "--expect-minutes", "1",
+                    check="sleep 30")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(self.results(), ["timed-out"])
+        self.assertEqual(self.file.read_bytes(), self.before)
+
+    def test_two_failed_attempts_spend_the_budget(self):
+        self.bc("c", "--find", "nope", "--replace", "x")
+        self.bc("c", "--find", "return 1", "--replace", "return 1 ")
+        r = self.bc("c", "--find", "return 1", "--replace", "return 2")
+        self.assertEqual(r.returncode, 79, r.stderr)
+        self.assertIn("do not repair it a third time", r.stderr)
+        self.assertEqual(self.results(), ["malformed", "passed-broken"])
+
+    def test_the_budget_counts_by_check(self):
+        self.bc("a", "--find", "nope", "--replace", "x")
+        self.bc("a", "--find", "nope", "--replace", "x")
+        self.assertEqual(self.bc("b", "--find", "return 1", "--replace", "return 2").returncode, 0)
+
+    def test_status_lists_attempts_and_the_budget(self):
+        self.bc("c", "--find", "nope", "--replace", "x")
+        out = subprocess.run([PY, "-I", str(BREAK), "status", "--attempts", str(self.attempts)],
+                             capture_output=True, text=True).stdout
+        self.assertIn("c: 1 failed of 2 allowed", out)
+
+    def test_the_brief_tells_side_sessions_to_use_it(self):
+        brief = (SKILL_DIR / "references" / "brief.md").read_text()
+        self.assertIn("break_check.py", brief)
+        self.assertIn("never repair it a third time", brief)
+
+
+class BriefScopeTests(unittest.TestCase):
+    """Proposal 4: five briefs ordered full suites per chunk against the project's own rule."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.config = self.dir / "c.json"
+        self.config.write_text(json.dumps({
+            "test_scope": "Focused tests per fix; full suites once per round.",
+            "brief_rules": [{"name": "full suites per chunk",
+                             "forbid": "full suites? (per|for each|after each) chunk",
+                             "rule": "Full suites run once per round."}]}))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def brief(self, text):
+        path = self.dir / "b.md"
+        path.write_text(text)
+        return subprocess.run([PY, "-I", str(MEASURE), "brief", str(path), "--config", str(self.config)],
+                              capture_output=True, text=True, timeout=60).stdout
+
+    def test_a_brief_with_the_scope_and_no_forbidden_wording_passes_the_scope_checks(self):
+        out = self.brief("Test scope: Focused tests per fix;\nfull suites once per round.\n")
+        self.assertIn("PASS test scope: the config's test_scope", out)
+        self.assertIn("PASS test scope: no wording breaks", out)
+
+    def test_a_brief_without_the_scope_fails(self):
+        out = self.brief("Run what you like.\n")
+        self.assertIn("FAIL test scope: the brief does not carry config test_scope", out)
+
+    def test_forbidden_wording_fails_naming_the_rule(self):
+        out = self.brief("Test scope: Focused tests per fix; full suites once per round.\n"
+                         "Then run both platforms' full suites per chunk.\n")
+        self.assertIn("FAIL test scope: full suites per chunk", out)
+        self.assertIn("Full suites run once per round.", out)
+
+    def test_without_config_nothing_is_checked(self):
+        path = self.dir / "b.md"
+        path.write_text("x\n")
+        out = subprocess.run([PY, "-I", str(MEASURE), "brief", str(path)], capture_output=True,
+                             text=True).stdout
+        self.assertNotIn("test scope", out)
+
+    def test_the_example_config_carries_the_keys(self):
+        example = json.loads((SKILL_DIR / "config.example.json").read_text())
+        self.assertIn("test_scope", example)
+        self.assertIn("brief_rules", example)
+        self.assertEqual(example["builds"]["overrun_factor"], 3)
+        self.assertIs(example["standby_successor"], True)
+        self.assertEqual(example["carry_summary_max_lines"], 40)
+
+
+class PlaceholderTimeTests(unittest.TestCase):
+    """Proposal 7: one run-state file held fifteen typed times such as "04:4x"."""
+
+    def run_state(self, text, *args):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "RUN-STATE.md"
+            f.write_text(text)
+            return subprocess.run([PY, "-I", str(MEASURE), "run-state", str(f), *args],
+                                  capture_output=True, text=True, timeout=30)
+
+    def test_placeholder_times_fail_by_value(self):
+        r = self.run_state("- 04:4x Terry answered\n- 6:5? next\n- 10:07 fine\n", "--session", "s")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("2 placeholder time(s)", r.stdout)
+        self.assertIn("04:4x", r.stdout)
+        self.assertIn("6:5?", r.stdout)
+
+    def test_real_times_pass(self):
+        r = self.run_state("- 04:41 s started\n- 10:07 PM note\n", "--session", "s")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("PASS times", r.stdout)
+
+    def test_a_placeholder_fails_even_with_nothing_else_to_compare(self):
+        self.assertEqual(self.run_state("- 05:1x x\n").returncode, 1)
+
+
+class CarrySummaryTests(unittest.TestCase):
+    """Proposal 6: a successor reads a short takeover summary, not the whole carry-forward file."""
+
+    def carry(self, text, *args, cfg=None):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "A1-CARRY.md"
+            f.write_text(text)
+            extra = []
+            if cfg is not None:
+                c = Path(d) / "c.json"
+                c.write_text(json.dumps(cfg))
+                extra = ["--config", str(c)]
+            return subprocess.run([PY, "-I", str(MEASURE), "carry", str(f), *extra, *args],
+                                  capture_output=True, text=True, timeout=30)
+
+    GOOD = "# A1 carry\n\n## Takeover summary\nAs of: C7c\n- base abc\n- open: B3\n\n## Chunks\n- C1 ...\n"
+
+    def test_a_current_short_summary_passes(self):
+        r = self.carry(self.GOOD, "--chunk", "C7c")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_no_summary_fails(self):
+        r = self.carry("# A1 carry\n\n## Chunks\n- C1\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Takeover summary", r.stdout)
+
+    def test_a_summary_not_rewritten_for_the_last_chunk_fails(self):
+        r = self.carry(self.GOOD, "--chunk", "C8")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not C8", r.stdout)
+
+    def test_a_long_summary_fails(self):
+        long = "# A1\n\n## Takeover summary\nAs of: C1\n" + "- x\n" * 12 + "\n## Chunks\n"
+        r = self.carry(long, cfg={"carry_summary_max_lines": 10})
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("13 lines (limit 10)", r.stdout)
+
+
+class Run4TextTests(unittest.TestCase):
+    """The run-4 proposals and the standby successor are written where a run reads them."""
+
+    def setUp(self):
+        self.skill = (SKILL_DIR / "SKILL.md").read_text()
+        self.brief = (SKILL_DIR / "references" / "brief.md").read_text()
+        self.questions = (SKILL_DIR / "references" / "questions.md").read_text()
+        self.config = (SKILL_DIR / "references" / "config.md").read_text()
+        self.readme = (SKILL_DIR / "README.md").read_text()
+
+    def test_standby_successor_is_offered_sent_go_and_counted(self):
+        self.assertIn("**A standby successor** (config `standby_successor`, default on)", self.skill)
+        self.assertIn("`go: <the READY note's path>`", self.skill)
+        self.assertIn("counts toward\n    `max_sessions_per_run`", self.skill)
+        self.assertIn("You are a standby successor.", self.brief)
+        self.assertIn("Start a standby now", self.questions)
+        self.assertIn("| `standby_successor` |", self.config)
+
+    def test_messages_are_not_starts(self):
+        self.assertIn("**Messages are not starts.**", self.skill)
+
+    def test_wakes_and_firings_compare_holds_with_estimates(self):
+        self.assertIn("`timer_check.py --quick --config <config>`", self.skill)
+        self.assertIn("**A held slot past its estimate is a suspected hang", self.skill)
+        self.assertIn("--expect-minutes <your estimate>", self.brief)
+
+    def test_readme_has_the_workarounds_section_without_em_dashes(self):
+        start = self.readme.index("## Working around the app's limits")
+        section = self.readme[start:self.readme.index("\n## ", start + 5)]
+        for must in ("standby successor", "scheduled wake", "restart", "--expect-minutes",
+                     "takeover summary"):
+            self.assertIn(must, section)
+        self.assertNotIn("—", self.readme)
+        self.assertNotIn("--", section.replace("--expect-minutes", ""))
+
+    def test_history_records_the_proposals(self):
+        history = (SKILL_DIR / "references" / "history.md").read_text()
+        self.assertIn("## Proposals from run 4 (12/02/2026", history)
+
+
+class OtherWorktreesRowTests(unittest.TestCase):
+    """R4-2 (12/01-02/2026): three of five READY notes left out the 'Other worktrees I made' row
+    and passed."""
+
+    def check(self, body):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "note.md"
+            p.write_text(body)
+            return subprocess.run([PY, "-I", str(MEASURE), "check", str(p)], capture_output=True,
+                                  text=True, timeout=60)
+
+    TABLE = ("# X READY\n\n## Paths, hashes, ids\n\n| What | Path | SHA-256 |\n|---|---|---|\n"
+             "| Worktree (uncommitted) | `/tmp/wt`, branch x | see below |\n")
+
+    def test_a_missing_row_fails(self):
+        r = self.check(self.TABLE + "\nNo scratch worktree.\n")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL other-worktrees", r.stdout)
+
+    def test_a_none_row_is_info(self):
+        r = self.check(self.TABLE + "| Other worktrees I made | none | n/a |\n")
+        self.assertIn("INFO other-worktrees: other worktrees: none", r.stdout)
+        self.assertNotIn("FAIL other-worktrees", r.stdout)
+
+    def test_a_note_without_the_section_skips(self):
+        r = self.check("# X READY\n")
+        self.assertIn("SKIP other-worktrees", r.stdout)
+
+
+class TimerFiredTests(unittest.TestCase):
+    """R4-1 (12/01/2026): at a firing the timer has ended by design, and its pid read as 'GONE'."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.pid = Path(self.tmp.name) / "timer.pid"
+        dead = subprocess.Popen([PY, "-c", "pass"])
+        dead.wait()
+        self.pid.write_text(str(dead.pid))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def quick(self, *extra):
+        return subprocess.run([PY, "-I", str(TIMER), "--quick", "--pid-file", str(self.pid), *extra],
+                              capture_output=True, text=True, timeout=60)
+
+    def test_an_ended_timer_with_fired_passes_and_says_start_the_next(self):
+        r = self.quick("--fired")
+        self.assertIn("timer fired and ended, as it should", r.stdout)
+        self.assertNotIn("GONE", r.stdout)
+
+    def test_without_fired_an_ended_timer_is_still_gone(self):
+        r = self.quick()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("timer GONE", r.stdout)
+
+    def test_skill_md_runs_the_firing_check_with_fired(self):
+        self.assertIn('timer_check.py" --fired', (SKILL_DIR / "SKILL.md").read_text())
