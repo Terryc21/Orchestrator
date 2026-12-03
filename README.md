@@ -67,7 +67,9 @@ over.
 
 These bind the coordinator and every side session, whatever a side session's report says:
 
-- It never commits, pushes or merges, except on your own word for that specific change. A general
+- It never commits, pushes or merges, except on your own word for that specific change, or under a
+  standing landing approval you gave in your own words naming the row, phase and paths
+  ([references/standing-approvals.md](skills/orchestrator/references/standing-approvals.md)). A general
   "go ahead" approves nothing.
 - It never changes a release-blocking row's status, except on your word naming the row.
 - It never archives a session you have not named, or one whose work is not saved outside its
@@ -238,9 +240,12 @@ mistake is caught.
 ## Where it stands
 
 **1.0.0 (12/03/2026), provisional.** Built and used while shipping [Stuffolio](https://stuffolio.app)'s 1.0
-release. From 11/19 to 11/23/2026 it coordinated the release blockers across more than ten
-coordinator sessions and landed nine blocker fixes, and each lesson from those runs is written into
-the skill with its reason. [references/revisit.md](skills/orchestrator/references/revisit.md) lists what to check after the next few runs
+release. From 11/19 to 12/03/2026 it coordinated that app's release blockers through five recorded
+runs. The release gate was run 5a on 12/02-03/2026: three coordinators in turn, 18 side sessions, an
+overnight away stretch, reviewer sends approved by a click, and landings by a
+coordinator ([revisits/2026-12-03-run5a.md](skills/orchestrator/revisits/2026-12-03-run5a.md)). Each
+lesson from those runs is written into the skill with its reason. Still unproven in a run: the
+scheduled wake after an app restart. Known issues in 1.0.0 are listed in [CHANGELOG.md](CHANGELOG.md). [references/revisit.md](skills/orchestrator/references/revisit.md) lists what to check after the next few runs
 before it is promoted, changed or retired.
 
 **Real limits, worth knowing:**
@@ -251,8 +256,9 @@ before it is promoted, changed or retired.
 - **Away mode cannot start sessions overnight.** The desktop app starts a session only in a turn you
   started, so a row or successor that needs a start while you are away waits as a card for the
   morning. The coordinator tells you before you leave which rows may wait.
-- **Some protections are days old.** The successor resume and the likelihood checks were added on
-  11/23/2026 and have not yet run through a full release.
+- **It has one user's evidence.** Every run so far coordinated one app's release, on one machine.
+  The successor resume, the standby successor and the break-check helper have each run in only a
+  handful of real runs.
 - **It is built around a ledger and a build machine.** It works best with ledger rows to pick from
   and one machine running the builds.
 

@@ -8,6 +8,29 @@ an overnight away stretch). Written result: `skills/orchestrator/revisits/2026-1
 gate only documentation changed: this entry, the run 3, 4 and 5a revisits, the reviewer's name removed from
 two earlier revisits, and `.claude/` added to `.gitignore`.
 
+**Known issues in 1.0.0.** Found by the release review (skill-reviewer with a second opinion,
+12/03/2026) and by run 5a. Kept out of 1.0.0 so the release is exactly the code run 5a proved; the
+fixes are planned for 1.0.1 and a real run on it.
+- `break_check.py --patch` restores only the `--file` it was given. A patch that touches another
+  file, or never touches `--file`, leaves that file broken while the run prints "restored ...
+  matches". Workaround: use `--find/--replace`, the only form the brief gives side sessions.
+- A `break_check.py` killed by SIGKILL or a crash leaves its break in place and records no attempt.
+  The original survives in `$TMPDIR/break_check-*/original` until the system clears it. Workaround:
+  after an app restart during a break check, compare the file with that copy before going on.
+- On a timer's own firing turn, the "check the timer at the start of every turn" rule runs
+  `timer_check.py --quick` without `--fired`, so the timer that just ended reads as lost. Workaround:
+  at a firing, run only the firing step's `timer_check.py --fired`; a "timer FAIL" on a firing turn
+  is this false alarm.
+- `measure_ready.py check` reports a READY note with no "Worktree fingerprint:" line as SKIP and can
+  still exit 0. Workaround: treat a worktree SKIP as unmeasured and fingerprint the worktree by hand
+  before recording, as SKILL.md's SKIP rule already says.
+- A standby successor has only two answers, `go:` and "not needed": no "hold" while a gate blocks
+  every build (run 5a, R5-4).
+- No procedure step covers a reviewer that receives a send and then refuses it on its own content
+  policy; the coordinator falls back to asking (R5-5).
+- Raising the run's time limit on a start card is not recorded in the run-state file, only the start
+  count (R5-6).
+
 - **Run 4's proposals, and a standby successor (12/02/2026; built in a copy of `b230650` while run 4
   finished on it, the user's choice by card).** Evidence in `references/history.md`, "Proposals from
   run 4". Confirmed by run 5a on `8d04a89` (`revisits/2026-12-03-run5a.md`), except `timer_check.py --fired`,

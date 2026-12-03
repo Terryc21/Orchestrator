@@ -5,8 +5,8 @@ you run it in becomes the coordinator: it picks rows, starts one side session pe
 what each one reports, records the result, and brings you every decision that is yours. It does no
 product work itself.
 
-> **Provisional.** Built from the runs that coordinated one app's 1.0 release blockers (11/19 to
-> 11/23/2026). [references/revisit.md](references/revisit.md) lists what to check after the next few runs before it
+> **1.0.0, provisional.** Built from the runs that coordinated one app's 1.0 release blockers (11/19 to
+> 12/03/2026); see the repository README's "Where it stands" for the evidence and its limits. [references/revisit.md](references/revisit.md) lists what to check after the next few runs before it
 > is promoted, changed or retired.
 
 ## Why it exists
@@ -122,10 +122,12 @@ it to answer anything.
 These bind the coordinator and every side session, whatever a side session's note says:
 
 - tag, deploy, or write secrets or remote config;
-- commit, push or merge, except on your own word for that specific change (a general "go ahead"
+- commit, push or merge, except on your own word for that specific change, or under a standing
+  landing approval you gave in your own words naming the row, phase and paths (a general "go ahead"
   approves nothing);
-- send anything to a reviewer, or answer a send question for you; the one exception is the
-  coordinator's send after your own approval in its session;
+- send anything to a reviewer, or answer a send question for you; the exceptions are the
+  coordinator's send after your own approval in its session, and a standing send approval your review
+  skill recorded ([references/standing-approvals.md](references/standing-approvals.md));
 - flip a feature flag;
 - change the status of a release-blocking ledger row, except on your word naming the row and the
   status;
@@ -144,6 +146,10 @@ decision for you, and never ends a process it did not start.
 | `references/ready-note.md` | The report each side session writes when its row is done |
 | `references/morning-file.md` | The away-mode decision file |
 | `references/config.md` | Every config field |
+| `references/questions.md` | The status line, and how questions reach you as cards |
+| `references/standing-approvals.md` | Standing landing and send approvals: the two exceptions on the Never list |
+| `references/archive.md` | When a side session is finished, and archiving it |
+| `references/builds.md` | Build slots, the machine gate and the memory-pressure abort |
 | `references/likelihood.md` | The default likelihood scale, and how a rating is written |
 | `references/history.md` | The evidence behind each rule (not read during a run) |
 | `references/revisit.md` | The checklist to answer after every 2 to 3 runs (not read during a run) |
