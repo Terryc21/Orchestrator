@@ -1,10 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (12/03/2026)
+
+First public release. Release gate: run 5a on bundle `8d04a89` met every real-run step (side sessions, a
+reviewer send the user approved by clicking a card, a landing by a coordinator, two coordinator hand-offs,
+an overnight away stretch). Written result: `skills/orchestrator/revisits/2026-12-03-run5a.md`. After the
+gate only documentation changed: this entry, the run 3, 4 and 5a revisits, the reviewer's name removed from
+two earlier revisits, and `.claude/` added to `.gitignore`.
 
 - **Run 4's proposals, and a standby successor (12/02/2026; built in a copy of `b230650` while run 4
   finished on it, the user's choice by card).** Evidence in `references/history.md`, "Proposals from
-  run 4". To be confirmed by a run on the bundle that carries them.
+  run 4". Confirmed by run 5a on `8d04a89` (`revisits/2026-12-03-run5a.md`), except `timer_check.py --fired`,
+  which no timer firing used (finding R5-3).
   - Time limits on builds and tests (proposals 1 and 2). `build_slot.py run --expect-minutes E`
     stores the estimate and stops the run at `builds.overrun_factor` (default 3) times it: exit 78,
     "timed out", neither a pass nor a fail. `--max-minutes` sets the limit directly; `--log` names the

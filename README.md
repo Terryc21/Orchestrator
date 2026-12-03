@@ -237,7 +237,7 @@ mistake is caught.
 
 ## Where it stands
 
-**Unreleased, provisional.** Built and used while shipping [Stuffolio](https://stuffolio.app)'s 1.0
+**1.0.0 (12/03/2026), provisional.** Built and used while shipping [Stuffolio](https://stuffolio.app)'s 1.0
 release. From 11/19 to 11/23/2026 it coordinated the release blockers across more than ten
 coordinator sessions and landed nine blocker fixes, and each lesson from those runs is written into
 the skill with its reason. [references/revisit.md](skills/orchestrator/references/revisit.md) lists what to check after the next few runs
