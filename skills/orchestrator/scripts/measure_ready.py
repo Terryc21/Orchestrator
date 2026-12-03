@@ -21,7 +21,8 @@ Checks:
   hash list    a hashed file that is itself a per-file list ("<sha256>  <path>" lines) has every
                entry measured too; relative entries resolve against the note's worktree
   worktree     the note's "Worktree fingerprint:" line against worktree-hash of the worktree path
-               on the note's "Worktree" line; catches any edit made after the note was written
+               on the note's "Worktree" line; catches any edit made after the note was written.
+               FAIL when either line is missing, so a note cannot skip this check by leaving it out
   fingerprint  the note's "Fingerprint" line against the config's review.fingerprint_command run
                for the path on the note's "Handoff" line (read-only; skipped with --no-fingerprint)
   processes    config `processes` still running (INFO: they may be another session's)
@@ -384,7 +385,12 @@ def check_worktree(text):
     m = WT_FP.search(text)
     wt = line_path_after(text, "Worktree")
     if not m or not wt:
-        report("SKIP", "worktree", "note has no 'Worktree fingerprint:' line or no Worktree path")
+        # 12/03/2026 (release review, finding 13): this was a SKIP, so leaving the line out skipped
+        # the strongest check and the note could still exit 0. The template always carries both.
+        missing = " and ".join(x for x, ok in (("'Worktree fingerprint:' line", m),
+                                               ("Worktree path", wt)) if not ok)
+        report("FAIL", "worktree", f"note has no {missing}; add it (measure_ready.py worktree-hash "
+               "<worktree>, as your last act) and send the note again")
         return
     if not os.path.isdir(wt):
         report("FAIL", "worktree", f"{wt}: missing")
@@ -640,6 +646,8 @@ def check_test_scope(text, flat, cfg):
     scope = (cfg.get("test_scope") or "").strip()
     rules = cfg.get("brief_rules") or []
     if not scope and not rules:
+        report("SKIP", "test scope", "the config has no test_scope or brief_rules: the brief's "
+               "Test scope line is not checked")
         return
     if scope:
         if squash(scope) in flat:
@@ -691,7 +699,8 @@ def brief(a):
                    + " | ".join(s[:70] for s in stale))
         else:
             report("PASS", "never", f"all {len(never)} shared Never items match SKILL.md")
-    check_test_scope(text, flat, load_config(getattr(a, "config", None)))
+    if getattr(a, "config", None):
+        check_test_scope(text, flat, load_config(a.config))
     try:
         block = template_block()
         problem = "" if block else "it has no ```text block"

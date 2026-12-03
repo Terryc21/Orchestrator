@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased (1.0.1, not yet confirmed by a real run)
+
+Built in a copy of `4e03c0d` on 12/03/2026. Released only after a real run on this bundle, as runs 4
+and 5a were.
+
+**Fixed: the seven known issues in 1.0.0.**
+- `break_check.py --patch` must change `--file` and nothing else (release review finding 1). It is
+  checked with `git apply --numstat` before anything changes; a patch that names another file, or
+  never names `--file`, is refused (exit 2), and `--patch` outside a git checkout is refused instead
+  of falling back to `patch -p1`. Before: a two-file patch left the second file broken while the
+  run printed "restored ... matches" and "caught". After: it is refused, both files untouched.
+- A killed `break_check.py` is restored and counted (finding 2). Each run keeps the original and
+  what it is doing in `<attempts>.pending/<attempt>/` and removes it when it ends; the next run on
+  that file puts the original back, checks its hash, and records the attempt as `killed`, which
+  counts against the two-attempt budget (`not-run` if the break was never applied). If the file
+  changed since the break, nothing is touched: exit 80, naming the kept original. A run still going
+  on the same file is not disturbed. `status` lists pending folders. Before: SIGKILL left the break
+  in the worktree, the only copy in `$TMPDIR`, and no attempt recorded, so crashes gave unlimited
+  retries. After: the next run repairs it and the budget counts it.
+- The timer check on a firing turn (finding 6, R5-3). A timer now appends a line `fired` to its pid
+  file as its last act, and `timer_check.py` reads an ended timer with that line as ended by design,
+  with or without `--fired`; a timer stopped by a restart never writes it and still reads as lost.
+  SKILL.md's turn-start rule exempts the firing turn. Before: on a firing turn the turn-start
+  `--quick` check read the timer that had just ended as "timer GONE". After: it reads "fired and
+  ended, as it should".
+- `measure_ready.py check` fails a READY note with no "Worktree fingerprint:" line or no Worktree
+  path (finding 13), as R4-2 did for the "Other worktrees I made" row. Before: a note could skip the
+  strongest check by leaving one line out and still exit 0. After: it fails and goes back for the line.
+- A standby successor can be held (R5-4): when a gate blocks the work it would start, the
+  coordinator writes `hold: <reason>`, re-checks at each firing, and sends `go:` when the gate passes,
+  with a morning-file line.
+- A reviewer that refuses a send on its own content policy (R5-5) is recorded verbatim as "refused
+  by the reviewer", never resent on the coordinator's own, and answered by one card: reword and send
+  again, another reviewer the user names, waive the round, or explain pros and cons.
+- Raising a limit from a start card (R5-6) is recorded on the run-state file's Limits line, naming
+  the card, for the hours limit as well as the count; the card names every limit it passes.
+
+**Run 5a's pre-flight drafts** (drafted 12/02/2026, held for 1.0.1 by the user's card):
+- R4-3: the away budget's count goes down only for side sessions started while away, from a card
+  or a standby sent `go:`; with neither, the time is the limit that applies.
+- R4-4: messages that can wait are held while a side session is mid-job, so its turn ends are not
+  echoes of the coordinator's own messages.
+- R4-12: the send card's fingerprint is recomputed as the last tool call before the card, never read
+  from a note.
+- R5-1: `measure_ready.py brief --config` prints a SKIP line when the config has no `test_scope` or
+  `brief_rules`, instead of saying nothing.
+
+**Smaller changes.** The tool table in SKILL.md is no longer split by a paragraph (finding 7). Internal
+session labels in SKILL.md, the scripts and the history are replaced by "the user's request" and
+"run 4" (finding 12). The frontmatter description names the standing landing and send approvals and
+says rows can be ones the user names (finding 4). `references/likelihood.md` says the word decides,
+not the glyph, since two pairs of levels share one (finding 11). The README's opening says a ledger is
+optional: with none, you name the tasks.
+
+**Tests:** 225 (was 213). Each script fix was checked with a negative control: with the fix taken
+out, its new tests fail; restored byte-identical.
+
 ## 1.0.0 (12/03/2026)
 
 First public release. Release gate: run 5a on bundle `8d04a89` met every real-run step (side sessions, a
@@ -9,27 +66,14 @@ gate only documentation changed: this entry, the run 3, 4 and 5a revisits, the r
 two earlier revisits, and `.claude/` added to `.gitignore`.
 
 **Known issues in 1.0.0.** Found by the release review (skill-reviewer with a second opinion,
-12/03/2026) and by run 5a. Kept out of 1.0.0 so the release is exactly the code run 5a proved; the
-fixes are planned for 1.0.1 and a real run on it.
-- `break_check.py --patch` restores only the `--file` it was given. A patch that touches another
-  file, or never touches `--file`, leaves that file broken while the run prints "restored ...
-  matches". Workaround: use `--find/--replace`, the only form the brief gives side sessions.
-- A `break_check.py` killed by SIGKILL or a crash leaves its break in place and records no attempt.
-  The original survives in `$TMPDIR/break_check-*/original` until the system clears it. Workaround:
-  after an app restart during a break check, compare the file with that copy before going on.
-- On a timer's own firing turn, the "check the timer at the start of every turn" rule runs
-  `timer_check.py --quick` without `--fired`, so the timer that just ended reads as lost. Workaround:
-  at a firing, run only the firing step's `timer_check.py --fired`; a "timer FAIL" on a firing turn
-  is this false alarm.
-- `measure_ready.py check` reports a READY note with no "Worktree fingerprint:" line as SKIP and can
-  still exit 0. Workaround: treat a worktree SKIP as unmeasured and fingerprint the worktree by hand
-  before recording, as SKILL.md's SKIP rule already says.
-- A standby successor has only two answers, `go:` and "not needed": no "hold" while a gate blocks
-  every build (run 5a, R5-4).
-- No procedure step covers a reviewer that receives a send and then refuses it on its own content
-  policy; the coordinator falls back to asking (R5-5).
-- Raising the run's time limit on a start card is not recorded in the run-state file, only the start
-  count (R5-6).
+12/03/2026) and by run 5a. Kept out of 1.0.0 so the release is exactly the code run 5a proved. All
+seven are fixed under "Unreleased" above: `break_check.py --patch` restoring only `--file`; a killed
+`break_check.py` leaving its break in place, unrecorded; the turn-start timer check reading a firing
+timer as lost; a READY note with no worktree fingerprint passing; and no procedure for a standby
+"hold" (R5-4), a reviewer that refuses a send (R5-5), or recording a raised time limit (R5-6).
+Until 1.0.1, the workarounds are: use `--find/--replace`; after an app restart during a break check,
+compare the file with `$TMPDIR/break_check-*/original`; at a firing run only the firing step's
+`timer_check.py --fired`; and fingerprint a note's worktree by hand when its check reads SKIP.
 
 - **Run 4's proposals, and a standby successor (12/02/2026; built in a copy of `b230650` while run 4
   finished on it, the user's choice by card).** Evidence in `references/history.md`, "Proposals from

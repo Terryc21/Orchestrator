@@ -18,6 +18,9 @@ they use) define a likelihood scale, use theirs, and set `likelihood_levels` in 
 | 🟢 **Rare** | Happens in real use, but only to a few users or under narrow conditions. |
 | 🟢 **Improbable** | Needs a condition nobody has shown occurs in real use. |
 | ❔ **uncertain** | No basis for a rating yet. Say why. Never write a lower level instead. |
+
+The word decides, not the glyph: Likely and Unlikely share 🟡, and Rare and Improbable share 🟢. Always
+write the word; never read a level from its glyph alone.
 | n/a | Not a risk: a feature request, wording, a documentation change. |
 
 Use only these words; never "Possible", "Low", "Medium" or a percentage. The glyph is never used

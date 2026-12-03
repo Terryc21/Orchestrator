@@ -180,7 +180,8 @@ Each check gets two attempts. An attempt fails when the break does not apply or 
 out, or a run passes with the fix broken. After the second failed attempt the script runs nothing
 (exit 79): carry the check forward as an open item in your READY note,
 and never repair it a third time. Exit 80 means the file was not restored: stop and tell the
-coordinator at once.
+coordinator at once. If a run was cut off (an app restart), the next run on that file puts the
+original back first and counts the cut-off run as a failed attempt.
 
 If you are told to wait (for your successor, a card or a decision), wait idle: read nothing and
 plan nothing ahead, since every read grows this session while nothing is built.

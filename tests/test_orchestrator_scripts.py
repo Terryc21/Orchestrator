@@ -566,9 +566,23 @@ class MeasureTests(unittest.TestCase):
         r = self.check(self.standard_note("Proj/X r1 · handoff abc"), "--config", str(cfg))
         self.assertIn("PASS fingerprint", r.stdout)
 
-    def test_nothing_measurable_exits_3(self):
+    def test_a_bare_note_fails_on_its_missing_worktree_lines(self):
+        # Was test_nothing_measurable_exits_3: a note with nothing in it skipped every check and
+        # exited 3. Since finding 13 (12/03/2026) the worktree check fails it instead.
         r = self.check(self.note("# X READY\nNothing here.\n"))
-        self.assertEqual(r.returncode, 3, r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL worktree: note has no 'Worktree fingerprint:' line and Worktree path", r.stdout)
+
+    def test_a_note_without_the_fingerprint_line_fails(self):
+        # 12/03/2026 (release review, finding 13): a passing hash plus a missing fingerprint line
+        # used to exit 0, so the strongest check was skipped by leaving one line out.
+        a = self.wt / "a.txt"
+        note = self.note(f"# X READY\n| Handoff | `{a}` | `{self.sha(a)}` |\n"
+                         f"| Worktree (uncommitted) | `{self.wt}`, branch x | see below |\n")
+        r = self.check(note)
+        self.assertIn("PASS hashes", r.stdout)
+        self.assertIn("FAIL worktree: note has no 'Worktree fingerprint:' line;", r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout)
 
     def test_missing_worktree_is_a_fail_not_a_crash(self):
         note = self.note(f"| Worktree | `{self.dir / 'gone'}` | x |\n"
@@ -1995,6 +2009,110 @@ class BreakCheckTests(unittest.TestCase):
                              capture_output=True, text=True).stdout
         self.assertIn("c: 1 failed of 2 allowed", out)
 
+    # Release review finding 1 (12/03/2026): --patch restored only --file, so a patch that touched
+    # another file left it broken while the run printed "restored ... matches".
+    def git_repo(self):
+        for args in (["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@e"]):
+            subprocess.run(["git", *args], cwd=self.dir, env=GIT_ENV, check=True)
+        self.other = self.dir / "n.py"
+        self.other.write_text("def g():\n    return 1\n")
+        self.other_before = self.other.read_bytes()
+
+    def patch(self, *files):
+        text = ""
+        for name, fn in files:
+            text += (f"--- a/{name}\n+++ b/{name}\n@@ -1,2 +1,2 @@\n def {fn}():\n"
+                     f"-    return 1\n+    return 2\n")
+        p = self.dir / "break.patch"
+        p.write_text(text)
+        return str(p)
+
+    def test_a_patch_that_changes_two_files_is_refused_before_anything_changes(self):
+        self.git_repo()
+        r = self.bc("c", "--patch", self.patch(("m.py", "f"), ("n.py", "g")))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("no other file", r.stderr)
+        self.assertEqual(self.file.read_bytes(), self.before)
+        self.assertEqual(self.other.read_bytes(), self.other_before)
+        self.assertFalse(self.attempts.exists())
+
+    def test_a_patch_that_never_touches_file_is_refused(self):
+        self.git_repo()
+        r = self.bc("c", "--patch", self.patch(("n.py", "g")))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("it names n.py", r.stderr)
+        self.assertEqual(self.other.read_bytes(), self.other_before)
+
+    def test_a_one_file_patch_runs_and_restores(self):
+        self.git_repo()
+        r = self.bc("c", "--patch", self.patch(("m.py", "f")))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.file.read_bytes(), self.before)
+        self.assertEqual(self.results(), ["caught"])
+
+    def test_a_patch_outside_a_git_checkout_is_refused(self):
+        r = self.bc("c", "--patch", self.patch(("m.py", "f")))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("needs a git checkout", r.stderr)
+        self.assertEqual(self.file.read_bytes(), self.before)
+
+    # Release review finding 2 (12/03/2026): SIGKILL skipped the restore, left the only copy in
+    # $TMPDIR and recorded no attempt, so the budget never counted it.
+    def test_a_killed_run_is_restored_and_counted_by_the_next(self):
+        argv = [PY, "-I", str(BREAK), "run", "--id", "c", "--attempts", str(self.attempts),
+                "--file", str(self.file), "--lock-dir", str(self.dir / "locks"),
+                "--find", "return 1", "--replace", "return 2", "--check", "sleep 60"]
+        p = subprocess.Popen(argv, cwd=self.dir, env=QUICK_MIN, start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            deadline = time.time() + 30
+            while b"return 2" not in self.file.read_bytes() and time.time() < deadline:
+                time.sleep(0.1)
+            time.sleep(0.5)
+        finally:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+        self.assertIn(b"return 2", self.file.read_bytes())
+        out = subprocess.run([PY, "-I", str(BREAK), "status", "--attempts", str(self.attempts)],
+                             capture_output=True, text=True).stdout
+        self.assertIn("PENDING (never finished)", out)
+        r = self.bc("c", "--find", "return 1", "--replace", "return 2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("recorded as killed", r.stderr)
+        self.assertEqual(self.file.read_bytes(), self.before)
+        self.assertEqual(self.results(), ["killed", "caught"])
+        out = subprocess.run([PY, "-I", str(BREAK), "status", "--attempts", str(self.attempts)],
+                             capture_output=True, text=True).stdout
+        self.assertIn("c: 1 failed of 2 allowed", out)
+        self.assertNotIn("PENDING", out)
+
+    def pending(self, **meta):
+        folder = Path(str(self.attempts) + ".pending") / "x"
+        folder.mkdir(parents=True)
+        (folder / "original").write_bytes(self.before)
+        import hashlib
+        base = {"id": "c", "at": "t", "file": str(self.file.resolve()),
+                "before": hashlib.sha256(self.before).hexdigest(), "pid": 999999}
+        (folder / "meta.json").write_text(json.dumps({**base, **meta}))
+        return folder
+
+    def test_a_file_changed_since_a_killed_break_is_left_alone(self):
+        self.pending(broken="0" * 64)
+        self.file.write_text("def f():\n    return 3  # the user's own later edit\n")
+        edited = self.file.read_bytes()
+        r = self.bc("c", "--find", "return 3", "--replace", "return 2")
+        self.assertEqual(r.returncode, 80, r.stderr)
+        self.assertIn("Nothing was touched", r.stderr)
+        self.assertEqual(self.file.read_bytes(), edited)
+        self.assertEqual(self.results(), ["killed"])
+
+    def test_a_run_still_going_on_the_same_file_is_not_disturbed(self):
+        self.pending(pid=os.getpid())
+        r = self.bc("c", "--find", "return 1", "--replace", "return 2")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("is running on", r.stderr)
+        self.assertFalse(self.attempts.exists())
+
     def test_the_brief_tells_side_sessions_to_use_it(self):
         brief = (SKILL_DIR / "references" / "brief.md").read_text()
         self.assertIn("break_check.py", brief)
@@ -2044,6 +2162,12 @@ class BriefScopeTests(unittest.TestCase):
         out = subprocess.run([PY, "-I", str(MEASURE), "brief", str(path)], capture_output=True,
                              text=True).stdout
         self.assertNotIn("test scope", out)
+
+    def test_a_config_without_a_test_rule_says_skip(self):
+        # 12/02/2026 (run 5a pre-flight): Stuffolio's config had neither key, and the check was silent.
+        self.config.write_text(json.dumps({"project": "x"}))
+        out = self.brief("Run what you like.\n")
+        self.assertIn("SKIP test scope: the config has no test_scope or brief_rules", out)
 
     def test_the_example_config_carries_the_keys(self):
         example = json.loads((SKILL_DIR / "config.example.json").read_text())
@@ -2216,3 +2340,25 @@ class TimerFiredTests(unittest.TestCase):
 
     def test_skill_md_runs_the_firing_check_with_fired(self):
         self.assertIn('timer_check.py" --fired', (SKILL_DIR / "SKILL.md").read_text())
+
+    # Release review finding 6 (12/03/2026): the turn-start --quick check ran on the firing turn
+    # too, without --fired, and read the timer that had just ended as lost.
+    def test_an_ended_timer_that_wrote_fired_passes_without_the_flag(self):
+        self.pid.write_text(self.pid.read_text() + "\nfired\n")
+        r = self.quick()
+        self.assertIn("timer fired and ended, as it should", r.stdout)
+        self.assertNotIn("GONE", r.stdout)
+
+    def test_a_real_timer_shape_reads_alive_then_fired(self):
+        timer = subprocess.Popen(["/bin/sh", "-c", f'echo $$ > "{self.pid}"; sleep 1; echo fired >> "{self.pid}"'])
+        time.sleep(0.4)
+        self.assertIn("timer alive", self.quick().stdout)
+        timer.wait()
+        r = self.quick()
+        self.assertIn("timer fired and ended, as it should", r.stdout)
+        self.assertNotIn("GONE", r.stdout)
+
+    def test_the_turn_start_rule_exempts_the_firing_turn(self):
+        text = (SKILL_DIR / "SKILL.md").read_text()
+        self.assertIn("echo fired >>", text)
+        self.assertIn("On the timer's own firing turn, the\nfiring step's `--fired` check is this turn's check", text)

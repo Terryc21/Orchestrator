@@ -106,7 +106,7 @@ offers to turn Orchestrator off:
 | All approved work finished, nothing running | "All the work you approved is finished, and nothing is running. Turn Orchestrator off for now? Your progress is saved; re-enter /orchestrator to pick it back up." | Turn it off · Keep it on |
 | Before the next side session on the same task | "<Part N of the task, in plain words> is done. It used about <measured> tokens of your Claude usage, and <the next part> will likely use about the same. What next?" | Start <the next part> · Pause this task, keep Orchestrator on · Turn Orchestrator off |
 | Before a coordinator hand-off | "This coordinator is full. Handing off costs about <measured> tokens to take over. Hand off and continue, or turn Orchestrator off here?" | Hand off · Turn Orchestrator off |
-| Before you leave | "Leave it on while you're away, or turn it off now? If on: turn it off by <time> or after <N> more side sessions, whichever comes first?" | Leave it on (with the limit) · Turn it off now |
+| Before you leave | "Leave it on while you're away, or turn it off now? If on: turn it off by <time> or after <N> more side sessions (only ones you start from cards while away, or standbys sent `go:`), whichever comes first?" | Leave it on (with the limit) · Turn it off now |
 | Before you leave, a standby successor (config `standby_successor`) | "<session> will likely finish <chunk> while you're away. Start its successor now so it waits and goes on by itself, or leave the next start for your click?" | Start a standby now · Leave it for my click |
 | After a landing | Only when nothing else is queued: the first row's card | |
 
@@ -122,7 +122,9 @@ Rules:
   offered again until a different kind of point comes up. Record each offer and its answer on the
   run-state file's "Off-ramps offered" line, so a successor coordinator keeps the count.
 - **The away budget.** Away mode cannot ask, so the "Before you leave" card sets a time and a
-  number of further side sessions. Offer as defaults the room left under `limits.max_run_hours` and
+  number of further side sessions. The count goes down only when a side session starts while away:
+  one the user starts from a card, or a standby successor sent `go:`. Away mode starts nothing
+  else (step 0, "Messages are not starts"), so with neither, the time is the limit that applies. Offer as defaults the room left under `limits.max_run_hours` and
   `limits.max_sessions_per_run` (`references/config.md`). Orchestrator turns itself off at whichever
   comes first and writes that in the morning file.
 - **"Pause this task, keep Orchestrator on"** stops starts for that row only; it waits on the

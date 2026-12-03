@@ -23,15 +23,19 @@ prints one line per area, so a firing adds five lines:
              the run-state file recorded (--expect-head), with no uncommitted change in the skill
              folder. A moved bundle is the user's to hear about at once (SKILL.md step 3)
 
-Run it with --fired when the timer itself woke you: a timer that has just fired has exited by
-design, and without --fired its pid reads as "timer GONE" and sends you down the lost-timer path
-(R4-1, 12/01/2026: two firings in one run read that way). Every other turn omits --fired.
+A timer writes its pid as the file's first line and, as its last act, appends a line "fired"
+(SKILL.md, "Check the timer at the start of every turn"). An ended timer whose file has that line
+ended by design and reads PASS; one without it was stopped (an app restart) and reads "timer GONE".
+--fired says the same for a timer started without the "fired" line: a timer that has just fired
+has exited by design, and without either its pid reads as "timer GONE" and sends you down the
+lost-timer path (R4-1, 12/01/2026: two firings in one run read that way; release review finding 6,
+12/03/2026: the turn-start --quick check on the firing turn itself still did).
 
 Each line starts PASS, FAIL or INFO (nothing to measure). --verbose also prints each check's own
 output. --quick prints the timer line, the routine-wake check (SKILL.md step 4); with --config it
 also prints the builds line, so every wake compares each held slot with its estimate. *Why:* on
 12/02/2026 a negative control estimated at 5 to 7 minutes held the slot for 62 minutes, and a timer
-firing that saw it held for 44 minutes did not flag it (Stuffolio Orc 2l, proposal 2).
+firing that saw it held for 44 minutes did not flag it (run 4, proposal 2).
 The stall check (list_sessions) and the context reading (get_usage) are app tools, not shell
 commands, so the coordinator runs them beside this.
 
@@ -68,17 +72,22 @@ def script(name, *args):
 def timer_and_bundle(a):
     parts, failed = [], False
     if a.pid_file:
+        lines = []
         try:
             with open(a.pid_file) as f:
-                pid = int(f.read().strip())
+                lines = [x.strip() for x in f.read().splitlines() if x.strip()]
+            pid = int(lines[0])
             os.kill(pid, 0)
             if a.fired:
                 parts.append(f"timer still running (pid {pid}) though it fired: stop it, then start "
                              "the next one")
             else:
                 parts.append(f"timer alive (pid {pid})")
-        except (OSError, ValueError):
-            if a.fired:
+        except (OSError, ValueError, IndexError):
+            if a.fired or "fired" in lines[1:]:
+                # The timer's own last act writes "fired", so an ended timer that wrote it ended by
+                # design, on this turn or any later one (release review finding 6, 12/03/2026: the
+                # turn-start --quick check on a firing turn read the timer as lost).
                 parts.append("timer fired and ended, as it should: start the next one")
             else:
                 failed = True

@@ -42,7 +42,7 @@ whole process group gets SIGTERM, then SIGKILL after --abort-grace-seconds. Noth
 signalled. A reading below the level resets the count; an unreadable reading leaves the build
 running and is said once, and the watch keeps reading (it says so again when a reading returns).
 
-Time limit (12/02/2026, proposals 1 and 2 of Stuffolio Orc 2l's run). --expect-minutes is the
+Time limit (12/02/2026, run 4's proposals 1 and 2). --expect-minutes is the
 side session's own estimate for this step; it is stored in the slot, so `status` and
 `timer_check.py --quick` can compare the hold with it. --max-minutes is a hard limit: when the
 command has run that long, its whole process group gets SIGTERM, then SIGKILL after

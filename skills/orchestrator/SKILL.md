@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Coordinate a batch of ledger rows across fresh side sessions while this session only checks and records their results; present mode asks as it goes, away mode (overnight) leaves one morning file. Started by the user with /orchestrator; never builds, and never commits, pushes, archives or sends to a reviewer without the user's own word naming it.
+description: Coordinate a batch of tasks (ledger rows, or ones the user names) across fresh side sessions while this session only checks and records their results; present mode asks as it goes, away mode (overnight) leaves one morning file. Started by the user with /orchestrator; never builds, and never commits, pushes, archives or sends to a reviewer without the user's own word naming it, except under a standing landing or send approval the user gave in their own words (references/standing-approvals.md).
 disable-model-invocation: true
 ---
 
@@ -150,11 +150,11 @@ cannot start side sessions. Some tools may be listed as deferred: load them firs
 | `dismiss_task` | Withdrawing this session's own unclicked cards at its hand-off (step 8) | List each card as "do not click" in the HANDOFF block |
 | `detach_session` | Freeing inherited side sessions before their old coordinator is archived (step 0a) | Hold that archive until each inherited session is archived |
 | A scheduled wake that survives an app restart (a scheduled-task or cron tool that can send this session a line) | Waking the coordinator after a restart killed its timer (step 4a, "After an app restart") | A restart stalls the run until a turn arrives; step 0 in away mode says so |
+| `Artifact` (or the project's board tool) | Board refresh (step 6.3) | Skip the refresh; morning-file line saying the board is stale |
 
 **Background commands end with the app.** An app restart ends every background command without a
 word: this session's timer and the side sessions' tracked runs. The next turn notices (step 4a), but
 a restart starts no turn, so without a scheduled wake the run waits until one arrives.
-| `Artifact` (or the project's board tool) | Board refresh (step 6.3) | Skip the refresh; morning-file line saying the board is stale |
 
 ### Check before step 0
 
@@ -298,12 +298,18 @@ Also in that message:
     waits idle. When the predecessor's note is recorded (step 5), send the standby one line by id,
     `go: <the READY note's path>`; a message reaches a running session in any turn, so nothing
     waits for a click. If the note ends the row or leaves a decision only the user can make, send
-    `not needed: <why>` instead, and write it in the morning file. A standby counts toward
+    `not needed: <why>` instead, and write it in the morning file. If the note is ready but a gate
+    blocks the work the standby would start (the machine gate, a disk below its watch line), send
+    nothing yet: write `hold: <gate or reason>` and the time on the run-state file's line for the
+    standby, re-check the gate at each timer firing, and send `go:` at the first firing it passes.
+    The morning file gets one line with the hold's reason, start and end. A hold never turns into
+    `not needed` by itself; only the note's content decides that (R5-4, 12/03/2026: a coordinator held
+    a go on the disk gate from 12:55 to 1:56 AM, a sound call the procedure did not name). A standby counts toward
     `max_sessions_per_run` and `max_running_sessions` from its start, takes no build slot until its
     go, and may start only when the caps have room for it. *Why:* the app refuses `start_session`
     in a turn the user did not start, so carry-on can write a hand-off overnight but not start it:
     on 12/01-02/2026 a READY note arrived at 11:57 PM and the next chunk's card waited 4 hours 22
-    minutes for the user's click (Terry's request, 12/02/2026).
+    minutes for the user's click (the user's request, 12/02/2026).
   - **Discards with archives.** If the user approves archiving any session now, ask in the same
     question whether to remove its kept worktree too, and run those discards while they are here
     (each raises an approval card, which an away turn cannot wait on; step 8).
@@ -366,7 +372,8 @@ event's own stamp, or "~" with why). It holds:
   applies;
 - each earlier coordinator of this run, with any of its cards still showing;
 - a "Limits" line: "started N of <max_sessions_per_run> (archiving never lowers N)", the run's start
-  time, and for each row worked in chunks "successors since its last landing: N of
+  time and the time `max_run_hours` reaches, each raise of either limit with the card or words that
+  raised it and the time ("hours limit raised to 12 by card <task id>, 5:47 AM"), and for each row worked in chunks "successors since its last landing: N of
   <max_successors_without_landing>" (step 4a);
 - "To do at landing" lines: anything promised for when a row lands (a bug-echo card, a card that
   waits on the landing), each checked in that row's step 6.
@@ -542,6 +549,13 @@ refuses").
   context, unless the successor trigger in step 8 fires or step 4a calls for a successor; then it
   goes to a successor. Never start a new session to finish or fix another's row for any other
   reason.
+- **Hold what can wait while a side session is mid-job.** A message to a running side session makes
+  it take a turn, and that turn's end wakes the coordinator. When it waits on a tracked job and the
+  message needs no action before the job ends (a mode change, an answer it has not asked for yet,
+  a relay), keep it on the run-state file's line for that session and send it with the next message
+  it must get, or right after its next READY or progress report. Send at once only a stop, a wrong
+  file, a hang, or an answer it is waiting on. *Why:* on 12/01/2026 two of a side session's four turn
+  ends in five minutes were echoes of the coordinator's own messages (R4-4).
 - A question from a side session: answer it only from decisions already made; otherwise handle it
   per the mode table.
 - **A side session asking for a file outside its list** (the brief sends it here before it edits
@@ -588,15 +602,20 @@ run's CPU time and its log's last write. Inspect it then: the process, its CPU, 
 session in one line, and tell it to stop the run by exact process ids only if it is hung. Never
 wait for `stall_minutes` on a run with an estimate. *Why:* on 12/02/2026 a negative control
 estimated at 5 to 7 minutes held the slot for 62 minutes; a firing that saw it held for 44 minutes
-did not flag it, and the side session, waiting on its run, never woke to check (Stuffolio Orc 2l,
+did not flag it, and the side session, waiting on its run, never woke to check (run 4,
 proposals 1 and 2). The timer cannot act while a card is open ("While side sessions run, a card
 stops the run").
 
 **Check the timer at the start of every turn.** A restart of the app or of this session ends
 background commands without a word, so the timer can be gone while side sessions still run. Start
-each timer so that it first writes its own process id to `<notes folder>/<short name>-timer.pid`,
-and at the start of every turn while a side session is running, check it (`timer_check.py --quick`
-reads that file with `kill -0`).
+each timer so that it first writes its own process id to `<notes folder>/<short name>-timer.pid`
+and, as its last act, appends a line `fired` to the same file (for example
+`sh -c 'echo $$ > "<pid file>"; sleep <seconds>; echo fired >> "<pid file>"'`), and at the start of
+every turn while a side session is running, check it (`timer_check.py --quick` reads that file with
+`kill -0`; an ended timer that wrote `fired` ended by design). On the timer's own firing turn, the
+firing step's `--fired` check is this turn's check: do not run a second one without `--fired`.
+*Why:* on 12/02/2026 two firing turns ran this check without `--fired` and read the timer that had
+just ended as lost (release review finding 6, R5-3).
 If it is gone: write the time and "timer lost" in the run-state file, re-measure every running side
 session at once (its last activity, its notes, `build_slot.py status`, its processes), send one line
 to each whose background run or monitor ended without a result, and start a new timer. *Why:* on
@@ -664,7 +683,10 @@ run-state file ("third successor on <row> with no landing since <commit>"; "16 s
 10 successors"): present mode, one card naming the limit, its reading and that reason, "Continue to
 <new limit>?" (a start card past a limit carries the question); away mode, a line in the morning
 file's section 1. Starts resume only on the user's word, which sets the new limit for this run;
-record it in the run-state file's Limits line. *Why:* a run went to 11 sessions and 26 hours
+record it in the run-state file's Limits line. A start card clicked past a limit raises that limit:
+name every limit it passes on the card (the count and the hours alike) and record each raise on the
+Limits line, naming the card (R5-6, 12/03/2026: start cards clicked past 16 sessions and past the
+hours limit were recorded only as a count). *Why:* a run went to 11 sessions and 26 hours
 against 8 and 10 without a word (11/26-27/2026); later, every raise in two days was for planned
 successors on one chunked row that kept landing, asked with no reason given (11/29-30/2026). The
 limits:
@@ -706,7 +728,8 @@ slot held (item 4's readings), and measures each entry of a per-file hash list. 
 measured claim holds. Exit 1: something failed. Exit 3: nothing could be measured, so measure
 the note by hand. Items 4 (whose process it is) and 6
 (claims about code) stay yours. A SKIP means the note gave nothing to measure: measure that item by
-hand. Before recording anything, each of these must hold:
+hand. A note with no "Worktree fingerprint:" line fails, not skips (release review finding 13,
+12/03/2026): send it back for the line. Before recording anything, each of these must hold:
 
 1. **Hashes:** `shasum -a 256` every file the note lists; each must equal the note's value.
 2. **Fingerprint:** recompute it with the config's `review.fingerprint_command`; it must equal the
@@ -812,8 +835,10 @@ A reviewer send is a decision of its own. List it with its recomputed fingerprin
   the round's work moot.
 
 **Present mode: the coordinator is the session that sends.** For each send, in landing order:
-recompute the fingerprint just before asking and check it against the latest verified READY note (a
-mismatch: do not ask; step 5); ask the review skill's own send question here, exactly as that skill
+recompute the fingerprint just before asking, as the last tool call before the card, and check it
+against the latest verified READY note (a mismatch: do not ask; step 5). A READY note or progress
+report that arrives after that call means recompute again; never ask on the value read from a note
+(R4-12, 12/02/2026: a handoff re-marked a minute later made the review skill refuse the click); ask the review skill's own send question here, exactly as that skill
 words it (its exact question, fingerprint line and approving option, with the routing message, what the reviewer is asked to decide, and the
 before/after visible; the approving option is that skill's exact string with nothing added, never
 "(Recommended)": put the recommendation in its description, or the review skill refuses the click); after the user's own click, run the review skill's own authorize and send steps,
@@ -827,6 +852,18 @@ the send in the review log through its own tool (6.2). When a send returns (by c
 approval), read the reviewer's response in full and record the reply through the review skill's own
 reply tool (config `review.reply_command`; none: say so in the report) before the landing card. Away mode: no sends, except under a standing
 send approval (below); each other send waits in the morning file's section 2.
+
+**A reviewer that refuses the send.** A send can arrive and still not be reviewed: the reviewer
+declines it on its own content policy. That is neither delivered-and-answered nor failed. Record it
+in the run-state file and, through the review skill's reply tool, in the review log as "refused by
+the reviewer", with the reviewer's words verbatim, and do not send again on your own. Then ask one
+card: **Reword and send again** (a new round: its own fingerprint and its own send card) · **Send to
+another reviewer** (the user names it; recorded as the user's choice, outside the configured
+reviewer) · **Waive the review for this round** (the user's words, recorded) · **Explain pros/cons**.
+Away mode: a line in the morning file's section 2, and the round waits. Choosing another reviewer
+or a waiver is always the user's. *Why:* on 12/02-03/2026 a reviewer refused one round twice, at
+10:04 PM and 4:42 AM ("Some cybersecurity requests may still be limited."), and the coordinator
+improvised the cards (R5-5).
 
 **Standing send approval (coordinator only).** Used only when the config names the review skill's
 own standing path (`review.standing_authorize_command`) and the review skill holds the record, written
@@ -847,8 +884,8 @@ transcript is not kept forever.
 template (step 3) that carries the row's last READY note and open items (and, for a review round,
 the reviewer's response). In a turn the user did not start, the start is a card ("Starts the app
 refuses"), unless a **standby successor** is already running for the row (step 0, "Away mode's
-starts"): then send it `go: <the READY note's path>` instead, and record the go on the run-state
-file's line for it. Before the go, the predecessor is stood down as below, as for any successor.
+starts"): then send it `go: <the READY note's path>` instead (or hold it, step 0), and record the
+go or the hold on the run-state file's line for it. Before the go, the predecessor is stood down as below, as for any successor.
 
 **A row worked in chunks keeps one carry-forward file.** For a row split into chunks across a chain
 of successors, keep `<notes folder>/<row id>-CARRY.md`. After each chunk's landing is recorded (step 6),

@@ -262,7 +262,7 @@ reply; a card for a session that cannot prove it belongs).
 
 ## Proposals from run 4 (12/02/2026, built in a copy, not yet confirmed)
 
-Stuffolio Orc 2l sent seven proposals to the skill lane on 12/02/2026 on the user's word ("Send to
+Run 4's coordinator sent seven proposals to the skill lane on 12/02/2026 on the user's word ("Send to
 Skill lane"). The user chose to have them built in a copy of `b230650` while run 4 finished on that
 bundle ("Build in a copy now"), and asked for an eighth: a standby successor started before the user
 leaves. A later run on the bundle that carries them confirms them.

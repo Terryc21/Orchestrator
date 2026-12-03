@@ -4,8 +4,8 @@
 
 **Five side sessions are working on your backlog. Who is checking what they report?**
 
-The orchestrator turns one Claude Code session into a coordinator. It picks rows from your ledger,
-starts one fresh side session per row, waits, re-measures what each one reports, records the
+The orchestrator turns one Claude Code session into a coordinator. It takes the tasks you name, or
+picks them from your ledger if you keep one, starts one fresh side session per task, waits, re-measures what each one reports, records the
 result, and brings every decision that is yours to one place. It never writes product code itself.
 It ships with [carry-on](#carry-on-comes-with-it), which hands each session off safely when it
 fills up.
