@@ -127,10 +127,25 @@ ln -s "$PWD/Orchestrator/skills/carry-on" ~/.claude/skills/carry-on
 Install **either** this repository **or** carry-on on its own, not both: two skills named `carry-on`
 would collide.
 
-**Configure each project.** The orchestrator reads `.claude/orchestrator.json` in your project.
-[config.example.json](skills/orchestrator/config.example.json) is a filled-in example, and
-[references/config.md](skills/orchestrator/references/config.md) explains every field. carry-on
-reads its own config: see [its SKILL.md](skills/carry-on/SKILL.md) ("Setup: the project config").
+**Configure each project.** The orchestrator reads `.claude/orchestrator.json` in your project. The
+easiest way to make one is to ask Claude Code, in a session in that project:
+
+```text
+Set up .claude/orchestrator.json for this project from
+~/.claude/skills/orchestrator/config.example.json, using
+~/.claude/skills/orchestrator/references/config.md. I use unforget for my ledgers.
+```
+
+Name the companion skills you use, or none. Then check what it wrote: the six fields every project
+needs (`project`, `git_root`, `main_branch`, `remote`, `session_title_pattern`, `notes_dir`), the
+example's sample paths replaced with yours, and a `ledgers` or `review` block only for a skill you
+use. Type `/orchestrator`: a missing required field stops it with a line naming the field, and its
+first reply names every step your config leaves out. To do it by hand, copy the example to
+`.claude/orchestrator.json` and follow
+[references/config.md](skills/orchestrator/references/config.md), which explains every field.
+
+carry-on reads its own config: see [its SKILL.md](skills/carry-on/SKILL.md) ("Setup: the project
+config").
 
 **Optional hook.** A small hook suggests typing `/orchestrator` when a prompt describes this kind of
 work. Register this command in `~/.claude/settings.json` under `hooks.UserPromptSubmit`:
@@ -151,8 +166,9 @@ ledger rows you want run.
 The orchestrator and [carry-on](#carry-on-comes-with-it) are the core, and they come together: the
 orchestrator runs a batch of tasks across side sessions, and carry-on hands each session off
 safely. That pair works on its own. The skills below are optional enhancements to it. Each one
-adds something the core otherwise goes without, and the orchestrator finds it through your config
-or your project's own rules, so leaving one out turns off only what it adds.
+adds something the core otherwise goes without. You connect it with a few lines in your config
+([references/config.md](skills/orchestrator/references/config.md)) or through your project's own
+CLAUDE.md, so leaving one out turns off only what it adds.
 
 **Connected through the config**
 
@@ -186,7 +202,7 @@ copy. To change carry-on, edit it in its own repository and bring the change her
 ## Real limits
 
 - **Away mode cannot start new sessions overnight.** Here is what happens, and how to plan for it:
-  1. You tell the coordinator you're leaving ("overnight", "while I'm away").
+  1. You tell the coordinator you're leaving ("I'm going to bed", "while I'm away", "I'm leaving for 2 hours").
   2. While you're gone, the desktop app starts a new session only in a turn you began by typing. The
      coordinator's overnight turns are woken by a timer or a side session's report, not by you, so
      they can't start one. Any new session needed overnight becomes a start card that waits for your
