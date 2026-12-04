@@ -41,13 +41,7 @@ side. For a single task, it tells you a plain session would cost less and offers
 
 ## What it saves you
 
-- **One place to see what's happening.** Every coordinator reply starts with a status line:
-
-  ```text
-  Orchestrator: on · present · 2 side sessions running · next check 5:10 AM
-  ```
-
-  Behind it is a run-state file with one line per session: its task, its files, its latest report,
+- **One place to see what's happening.** Every coordinator reply starts with a status line. Behind it is a run-state file with one line per session: its task, its files, its latest report,
   and whether it is running, waiting on you, or finished. Before each report the coordinator reads
   what each busy side session actually did last, so a question asked somewhere else is not missed.
 
@@ -115,35 +109,6 @@ These rules bind the coordinator and every side session, whatever a side session
 - It never starts itself. Only you start a run, by typing `/orchestrator`. The one exception is a
   coordinator taking over a run you already approved: it picks up from its predecessor's file, and
   asks you with a card if anything new would start.
-
----
-
-## What a run looks like
-
-Illustrative, with made-up task names; the shape follows real runs:
-
-```text
-you      /orchestrator  run the three open release blockers
-
-coord    Orchestrator: on · present · nothing running · no check scheduled
-         Tasks: A12 (build, Sonnet), A15 (build, Sonnet), A19 (design, Opus).
-         A12 and A15 both touch Sync/Store.swift, so A15 waits for A12.
-         Commands this run will use: the build gate, the ledger verifier. Start?
-you      [card] Yes
-coord    Orchestrator: on · present · 2 side sessions running · next check 10:40 AM
-         Started 4a (A12) and 4b (A19). A15 queued behind A12.
-
-         ... 40 minutes ...
-
-coord    Orchestrator: on · present · 1 side session running · next check 11:25 AM
-         4a's READY note: 9 of 9 file hashes match, worktree fingerprint matches,
-         no build left running. Recorded in the ledger.
-         One decision from 4a:
-         🟡 Unlikely · 4a (reproduced): a restore cut off halfway leaves two copies.
-         Fix now, or defer to 1.0.1?
-you      [card] Fix now
-coord    Sent to 4a with your words. Started 4c (A15), now that A12's files are free.
-```
 
 ---
 
