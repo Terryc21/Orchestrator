@@ -2,102 +2,141 @@
 
 ![Last commit](https://img.shields.io/github/last-commit/Terryc21/Orchestrator) ![Stars](https://img.shields.io/github/stars/Terryc21/Orchestrator?style=flat) ![Issues](https://img.shields.io/github/issues/Terryc21/Orchestrator) ![License](https://img.shields.io/github/license/Terryc21/Orchestrator) ![Claude Code](https://img.shields.io/badge/Claude%20Code-Skill-blueviolet)
 
-**Five side sessions are working on your backlog. Who is checking what they report?**
+**Five Claude Code sessions are working for you at once. Which one is waiting on you right now?**
 
-The orchestrator turns one Claude Code session into a coordinator. It takes the tasks you name, or
-picks them from your ledger if you keep one, starts one fresh side session per task, waits, re-measures what each one reports, records the
-result, and brings every decision that is yours to one place. It never writes product code itself.
-It ships with [carry-on](#carry-on-comes-with-it), which hands each session off safely when it
-fills up.
+Running several sessions side by side gets a lot done. Keeping track of them is the hard part:
+which one is still working, which one finished, which one asked you a question an hour ago, and
+which button you were supposed to click, in which session.
+
+Orchestrator turns one Claude Code session into a **coordinator**: a session that writes no code
+itself. It starts the other sessions, keeps a record of each one, checks what each one reports, and
+brings every question, approval and button to you in that one session. You stop hunting through
+the sidebar. It ships with [carry-on](#carry-on-comes-with-it), which hands each session off safely
+before it fills up.
+
+A run costs the coordinator plus one session per task, so it pays off when tasks can run side by
+side. For a single task, it tells you a plain session would cost less and offers to stop.
 
 *8 min read · [how it works](skills/orchestrator/README.md) · [the procedure](skills/orchestrator/SKILL.md) · [what changed](CHANGELOG.md)*
 
 ---
 
-## The problem
+## Words used here
 
-Several side sessions working at once are fast, and they fail in ways no single session sees.
-
-- Two of them edit the same file.
-- Builds pile up and starve the machine.
-- A session reports "done, tests pass" for work its worktree does not hold.
-- A question waits, unseen, in a session you are not looking at.
-- A session fills its context, compacts, and quietly forgets what it was doing.
-
-You can catch all of that by hand, by watching every session. That is the job this skill takes
-over.
+- **Coordinator:** the session you type `/orchestrator` in. It manages the others and never edits
+  your code.
+- **Side session:** a fresh session the coordinator starts to do one task.
+- **Worktree:** a separate working copy of your git repository in its own folder. Each side session
+  gets its own, so no two edit the same copy.
+- **READY note:** the report a side session writes when it finishes: what it changed, a fingerprint
+  of its files, its test results and any decisions it needs from you.
+- **Card:** a question with buttons to click. A start card is a proposed session that starts when you
+  click it.
+- **Context:** everything a session has read and written so far. A long session costs more per
+  reply, and the app eventually compacts (summarizes) it, which can lose details.
+- **Ledger:** an optional file listing your project's tasks, one row each. Without one, you name the
+  tasks.
 
 ---
 
-## What the orchestrator does
+## What it saves you
 
-- **One writer per file set.** Before starting anything, it lists the files each row will touch.
-  Rows that overlap run one after another, never side by side.
-- **Small rows can share a session.** Every new session spends a large part of its context just
-  starting up. A few small rows with no shared files can be worked one after another by one side
-  session, each in its own worktree with its own report, if you approve the batch.
-- **Builds take turns, in the order they asked.** Every build or test run goes through a shared slot, behind a machine gate
-  that checks memory pressure, CPU and disk first. A build that hits critical memory pressure stops
-  itself.
-- **Reports are re-measured, not trusted.** A side session ends with a READY note: file hashes, a
-  worktree fingerprint, test results, open decisions. The coordinator checks every claim it can
-  measure before recording anything, and sends back a note that does not hold.
-- **Every decision comes to you in one place.** Side sessions never ask you directly. The
-  coordinator asks each question as an option card, one card per decision that gates a start or a
-  send, and passes your exact words back.
-- **Every finding is rated.** Each open decision carries a likelihood (🔴 **Probable** to 🟢
-  **Improbable**, or ❔ **uncertain**), whose rating it is, and what it rests on. Only Rare or
-  Improbable rows are ever proposed for deferral, and never a row that can lose your data.
-- **Sessions hand off before they fill up.** Side sessions and the coordinator itself hand off to a
-  fresh session through carry-on, once they have done a set amount of work since taking over (what
-  they read to take over does not count) or reach a fixed ceiling, whichever comes first. A coordinator's successor resumes from a
-  run-state file, without you retyping the command.
-- **Two modes.** Present: you are here, and decisions are asked as they come up. Away ("overnight",
-  "while I'm away"): nothing is asked, only rows you approved before leaving run, and every decision
-  waits for you in one morning file.
-- **On until you turn it off.** You type `/orchestrator` once. It stays on through every reply and
-  every hand-off, and each reply's first line says so. Anything new is asked as a yes/no card, never
-  by asking you to type the command again. At the costly moments (the next part of a task, a
-  hand-off, leaving it on overnight) the card shows what it has cost so far and offers to turn it
-  off; before you leave, you choose a time or a number of sessions after which it turns itself off.
+- **One place to see what's happening.** Every coordinator reply starts with a status line:
+
+  ```text
+  Orchestrator: on · present · 2 side sessions running · next check 5:10 AM
+  ```
+
+  Behind it is a run-state file with one line per session: its task, its files, its latest report,
+  and whether it is running, waiting on you, or finished. Before each report the coordinator reads
+  what each busy side session actually did last, so a question asked somewhere else is not missed.
+
+- **One place to answer.** Side sessions don't ask you anything. They send their questions to the
+  coordinator, which shows each one to you with their recommendation first and passes your exact
+  words back. A relayed card has a "Discuss in <session>" button that opens that session beside the
+  coordinator, for when you want the full story. Starts and reviewer sends are always cards. Other
+  questions asked while side sessions are running are listed at the top of the reply instead, so an
+  open card never holds up the run (set `cards_while_side_sessions_run` to `"always"` to get cards
+  for everything).
+
+- **One place to click.** A session the app needs your click to start shows up as a start card in
+  the coordinator. Anything that can only be done in another session (a step on a physical device,
+  say) is listed at the top under "Waiting for you in other sessions", with a card that takes you
+  there.
+
+- **Nothing gets dropped.** Every question you haven't answered stays listed at the top of each reply
+  under "Still waiting for your answer". Typing a message cancels an open card, but not the question.
+
+- **Work is checked before it counts.** "Done, tests pass" is not taken on trust. The coordinator
+  re-measures what it can (file contents, which copy the work is in, whether a build is still
+  running) and sends back a report that doesn't hold up.
+
+- **Mornings start with one file.** Say you're leaving ("overnight", "while I'm away") and it asks
+  nothing until you're back. Every decision waits in one morning file with a recommendation, and the
+  start cards to click are listed in order.
+
+---
+
+## How it keeps sessions out of each other's way
+
+- **One writer per set of files.** Before starting anything, it lists the files each task will touch.
+  Tasks that overlap run one after another, never side by side.
+- **Builds take turns.** Every build or test waits for a shared slot, behind a check of memory
+  pressure, CPU and disk, so builds can't pile up and stall the machine.
+- **Small tasks can share a session.** With your approval, a few small tasks with no shared files can
+  be worked by one side session, each in its own worktree with its own report.
+- **Sessions hand off before they fill up.** Each session, the coordinator included, hands off to a
+  fresh one through carry-on at a set size. A new coordinator picks up from the run-state file, so
+  you don't retype anything. The limits are in
+  [references/config.md](skills/orchestrator/references/config.md).
+- **Every finding is rated.** Each open decision says how likely the problem is (🔴 **Probable** to
+  🟢 **Improbable**, or ❔ **uncertain**), whose rating that is, and what it rests on. Only Rare or
+  Improbable findings are ever suggested for putting off, and never one that could lose your data.
+- **On until you turn it off.** You type `/orchestrator` once; after that, anything new is a yes/no
+  card. At costly moments (a hand-off, leaving it on overnight) the card shows what the run has cost
+  so far and offers to turn it off. Before you leave, you set a time or a number of sessions after
+  which it turns itself off.
 
 ---
 
 ## What it leaves alone
 
-These bind the coordinator and every side session, whatever a side session's report says:
+These rules bind the coordinator and every side session, whatever a side session's report says:
 
 - It never commits, pushes or merges, except on your own word for that specific change, or under a
   standing landing approval you gave in your own words naming the row, phase and paths
-  ([references/standing-approvals.md](skills/orchestrator/references/standing-approvals.md)). A general
-  "go ahead" approves nothing.
-- It never changes a release-blocking row's status, except on your word naming the row.
-- It never archives a session you have not named, or one whose work is not saved outside its
-  worktree.
-- It never deletes a worktree, branch, stash or file it did not create.
+  ([references/standing-approvals.md](skills/orchestrator/references/standing-approvals.md)). A
+  general "go ahead" approves nothing.
+- It never changes a release-blocking ledger row's status, except on your word naming the row.
+- It never archives a session you haven't named or clicked, or one whose work isn't saved outside
+  its worktree.
+- It never deletes a worktree, branch, stash or file it didn't create.
 - It never tags, deploys, flips a feature flag, or writes secrets.
 - It never starts itself. Only you start a run, by typing `/orchestrator`. The one exception is a
-  coordinator taking over a run you already approved, which resumes from its predecessor's file and
+  coordinator taking over a run you already approved: it picks up from its predecessor's file, and
   asks you with a card if anything new would start.
 
 ---
 
 ## What a run looks like
 
-Illustrative, with invented row names; the shape follows real present-mode runs:
+Illustrative, with made-up task names; the shape follows real runs:
 
 ```text
 you      /orchestrator  run the three open release blockers
 
-coord    Present mode. Rows: A12 (build, Sonnet), A15 (build, Sonnet), A19 (design, Opus).
+coord    Orchestrator: on · present · nothing running · no check scheduled
+         Tasks: A12 (build, Sonnet), A15 (build, Sonnet), A19 (design, Opus).
          A12 and A15 both touch Sync/Store.swift, so A15 waits for A12.
          Commands this run will use: the build gate, the ledger verifier. Start?
-you      yes
-coord    Started 4a (A12) and 4b (A19). A15 queued behind A12.
+you      [card] Yes
+coord    Orchestrator: on · present · 2 side sessions running · next check 10:40 AM
+         Started 4a (A12) and 4b (A19). A15 queued behind A12.
 
          ... 40 minutes ...
 
-coord    4a's READY note: 9 of 9 file hashes match, worktree fingerprint matches,
+coord    Orchestrator: on · present · 1 side session running · next check 11:25 AM
+         4a's READY note: 9 of 9 file hashes match, worktree fingerprint matches,
          no build left running. Recorded in the ledger.
          One decision from 4a:
          🟡 Unlikely · 4a (reproduced): a restore cut off halfway leaves two copies.
@@ -110,9 +149,9 @@ coord    Sent to 4a with your words. Started 4c (A15), now that A12's files are 
 
 ## Install
 
-Requires the Claude desktop app (the orchestrator starts and messages sessions with the app's
-session tools), Python 3.9 or later, and git. The build gate measures memory pressure the macOS way;
-on other systems that reading is reported as unmeasured and never blocks a build.
+You need the Claude desktop app (the orchestrator starts and messages sessions with the app's
+session tools), Python 3.9 or later, and git. The build gate reads memory pressure the macOS way; on
+other systems that reading is reported as unmeasured and never blocks a build.
 
 ```bash
 git clone https://github.com/Terryc21/Orchestrator.git
@@ -123,15 +162,13 @@ ln -s "$PWD/Orchestrator/skills/carry-on" ~/.claude/skills/carry-on
 Install **either** this repository **or** carry-on on its own, not both: two skills named `carry-on`
 would collide.
 
-**Configure each project.** The orchestrator reads `.claude/orchestrator.json`;
+**Configure each project.** The orchestrator reads `.claude/orchestrator.json` in your project.
 [config.example.json](skills/orchestrator/config.example.json) is a filled-in example, and
 [references/config.md](skills/orchestrator/references/config.md) explains every field. carry-on
-reads its own config: see [its SKILL.md](skills/carry-on/SKILL.md) ("Setup: the project config") and
-[config.example.json](skills/carry-on/config.example.json).
+reads its own config: see [its SKILL.md](skills/carry-on/SKILL.md) ("Setup: the project config").
 
 **Optional hook.** A small hook suggests typing `/orchestrator` when a prompt describes this kind of
-work. Register it in `~/.claude/settings.json` under `hooks.UserPromptSubmit`, pointing at the
-installed link so moving the folder later only means moving the link:
+work. Register this command in `~/.claude/settings.json` under `hooks.UserPromptSubmit`:
 
 ```text
 python3 -I "$HOME/.claude/skills/orchestrator/hooks/suggest_orchestrator.py"
@@ -139,134 +176,69 @@ python3 -I "$HOME/.claude/skills/orchestrator/hooks/suggest_orchestrator.py"
 
 Use `$HOME`, not `~`: inside double quotes the shell does not expand `~`.
 
-**Then type `/orchestrator`** in the session you want as the coordinator.
+**Then type `/orchestrator`** in the session you want as the coordinator, followed by the tasks or
+ledger rows you want run.
 
 ---
 
-## When sessions hand off
+## Companion skills
 
-Every reply re-reads the whole conversation, so a long session costs more per reply. Side sessions
-and the coordinator hand off to a fresh session through carry-on at a set size, counted so that
-taking over does not use up the budget.
+The orchestrator and [carry-on](#carry-on-comes-with-it) are the core, and they come together: the
+orchestrator runs a batch of tasks across side sessions, and carry-on hands each session off
+safely. That pair works on its own. The skills below are optional enhancements to it. Each one
+adds something the core otherwise goes without, and the orchestrator finds it through your config
+or your project's own rules, so leaving one out turns off only what it adds.
 
-**The baseline.** A new session first reads what it was handed: a side session its brief, a
-coordinator the run-state file its predecessor left. Its baseline is its first context reading
-(`get_usage`) after those reads and before its first change, such as an edit, a build or a message. A
-side session records it in its READY note, and the coordinator in its run-state file. A session that
-never took one counts from 0 and says so. It never estimates one.
+**Connected through the config**
 
-**Two limits, whichever comes first.**
-
-| Session | Hands off at the next round or item boundary past | Hands off mid-row past (absolute) |
+| Skill | What it adds | Without it |
 |---|---|---|
-| Side session | baseline + `successor_after_takeover_tokens` | `successor_hard_ceiling_tokens` |
-| Coordinator | baseline + `coordinator_successor_after_takeover_tokens` | `coordinator_successor_hard_ceiling_tokens` |
+| [unforget](https://github.com/Terryc21/unforget) | **What to run next, and in what order.** unforget turns deferred work into separate, rated rows: findings from audits, things set aside mid-task, and the pending phases and deferred steps of an implementation plan (its import finds them in your plans and notes, and you confirm each one before it is added). Every row carries an urgency, the risk of fixing and of not fixing, the return on the effort, its blast radius, the effort itself, a likelihood, and a release target: this release, the next, or later. Its reports rank the rows with release blockers first, then urgency, then user impact, or cut them to the ten most urgent, the quick wins, or the blockers alone. So the batch you hand the orchestrator is the top of a ranked list, not a guess. During the run, each result is recorded on its row after a backup, and unforget's verifier is the release gate the coordinator reads before the run and after each write. Its likelihood words match the orchestrator's scale, so a rating reads the same in both. | You choose the tasks and their order yourself, results go in the morning file instead of a ledger, and there is no release gate to read. |
+| A review skill | Rounds for a second reviewer: a fingerprint check on each READY note, a review log, and a send only on your click, or under a standing approval the review skill records from your own words. | No review rounds, no fingerprint check and no sends. |
 
-The defaults for all four are in
-[references/config.md](skills/orchestrator/references/config.md), the one place they are written.
+**Called on by your project's rules**
 
-The first limit is measured from the baseline, so only the session's own work counts. The second is
-a fixed total, so a heavy takeover still stops at the same size. Past the first, a side session
-finishes its step and writes its READY note, and the coordinator sends the next round to a
-successor. Past the second, it stops mid-row with "handoff: context" in its note. Neither limit
-keeps a session clear of compaction: the app has compacted sessions far below the window, so from
-`checkpoint_from_tokens` each session writes its state to disk before each step, and a compacted
-session hands off. The coordinator keys never fall back to the side-session keys.
+| Skill | What it adds | Without it |
+|---|---|---|
+| [bug-echo](https://github.com/Terryc21/bug-echo) | When a fix lands, a scan for the same mistake elsewhere. Side sessions mark a candidate in their READY note, and the coordinator asks you whether to run it, if your project's after-fix rule asks for one. | No sibling scan is offered. |
+| [bug-prospector](https://github.com/Terryc21/bug-prospector) and [time-bomb-radar](https://github.com/Terryc21/radar-suite) | Read-only bug hunts a side session can run before a review round: broken assumptions and boundary cases, and code that fails only on aged data. Name them in a task's brief or your project plan. | Review rounds start without that pass. |
 
-**A lighter takeover.** A coordinator, fresh or resuming, reads its reference files (the brief
-template, the READY note format, the config field list, the morning file, the likelihood scale) only
-when a step first needs them, not up front. Everything read before the first change counts toward
-the baseline.
-
-**Older configs keep working.** Before 11/25/2026 there was one trigger, `successor_at_context_tokens`,
-counted from zero. A config that still has it has its value read as `successor_after_takeover_tokens`
-(now counted from the baseline), and step 0 says so; rename the key. If both are set, the new key
-wins. `successor_at_context_pct` was retired earlier and is ignored.
-
----
-
-## When a session is archived
-
-The coordinator never archives a session on its own judgment. It recommends, and you decide.
-
-1. **Finished.** A side session counts as finished only when its READY note passed re-measurement
-   and was recorded, its row needs nothing more from it (no review round, landing, follow-up or open
-   question), everything in its worktree is committed, landed or saved outside it with hashes that
-   rebuild the files, and nothing it started is still running.
-2. **Checked.** carry-on's archive checks then run on it: uncommitted work, still in use, open
-   questions, sessions of its own.
-3. **Safe or held.** If every check passes, the coordinator recommends archiving it by title, with
-   what it made that you might want first (links, commands, paths), and one button per session plus
-   "keep for now". If a check fails, it lists the session as held, with what would clear it. In away
-   mode both go in the morning file, and nothing is archived overnight.
-4. **Your word.** It archives a session only after you name it or click its button. A general "yes"
-   archives nothing.
-
-The full procedure is in [SKILL.md](skills/orchestrator/SKILL.md), step 8.
-
----
-
-## Works well with
-
-None of these is required. Each one the orchestrator finds through your config.
-
-- [unforget](https://github.com/Terryc21/unforget): keeps the ledger the rows come from, and its
-  verifier supplies the release gate. Without a ledger, you name the rows yourself.
-- [bug-echo](https://github.com/Terryc21/bug-echo): when a fix lands, the coordinator offers a scan
-  for the same mistake elsewhere, if your project's rules ask for one.
-- A review skill: if you route work to a second reviewer, the coordinator asks for your approval
-  and sends each review from its own session.
+The runs behind 1.0 used unforget's ledger and verifier, a review skill for high-consequence
+changes, bug-echo after significant fixes, and bug-prospector in a side session's audit.
 
 ---
 
 ## carry-on comes with it
 
-[carry-on](skills/carry-on/) hands a session off safely: it measures everything
-still open, makes sure each item is carried by the plan, a ledger row or a checked copy, and writes
-the continuation note. The orchestrator relies on it for every handoff, so it is bundled here.
-
-`skills/carry-on` is a copy, pinned in `carry-on.lock.json`. Edit carry-on in its own repository,
-then bring the change here:
-
-```bash
-python3 tools/sync_carry_on.py --source <your carry-on checkout> --rev main
-```
-
-`--check` compares the copy with the lock file, and the tests run it, so an edit made here by
-mistake is caught.
+[carry-on](skills/carry-on/) hands a session off safely: it finds everything still open, makes sure
+each item is carried by the plan, a ledger row or a saved copy, and writes the note the next session
+starts from. The orchestrator relies on it for every hand-off, so it is bundled here as a pinned
+copy. To change carry-on, edit it in its own repository and bring the change here with
+`tools/sync_carry_on.py`.
 
 ---
 
-## Where it stands
+## Real limits
 
-**1.0.0 (12/03/2026), provisional.** Built and used while shipping [Stuffolio](https://stuffolio.app)'s 1.0
-release. From 11/19 to 12/03/2026 it coordinated that app's release blockers through five recorded
-runs. The release gate was run 5a on 12/02-03/2026: three coordinators in turn, 18 side sessions, an
-overnight away stretch, reviewer sends approved by a click, and landings by a
-coordinator ([revisits/2026-12-03-run5a.md](skills/orchestrator/revisits/2026-12-03-run5a.md)). Each
-lesson from those runs is written into the skill with its reason. Still unproven in a run: the
-scheduled wake after an app restart. Known issues in 1.0.0 are listed in [CHANGELOG.md](CHANGELOG.md). [references/revisit.md](skills/orchestrator/references/revisit.md) lists what to check after the next few runs
-before it is promoted, changed or retired.
+- **Away mode cannot start new sessions overnight.** Here is what happens, and how to plan for it:
+  1. You tell the coordinator you're leaving ("overnight", "while I'm away").
+  2. While you're gone, the desktop app starts a new session only in a turn you began by typing. The
+     coordinator's overnight turns are woken by a timer or a side session's report, not by you, so
+     they can't start one. Any new session needed overnight becomes a start card that waits for your
+     click in the morning.
+  3. Sessions that are already running keep working, and the coordinator can still message them.
+  4. So the workaround is to start additional sessions before you leave. The coordinator names the
+     tasks that would otherwise wait and offers two ways to cover them:
+     - **A standby successor:** a session started now that sits idle. When the running session
+       finishes, the coordinator sends it a one-line message and it takes over the task.
+     - **Read-only tasks:** approved tasks that only read and report, started now to fill the night.
+  5. In the morning, any start that still waited is listed first in the morning file, in the order
+     to click them.
 
-**Real limits, worth knowing:**
-
-- **It costs more than one session.** A run pays for the coordinator plus one session per row. It
-  earns that only when rows can run side by side; for one row, or rows that must run in order, it
-  says a plain session would cost less and offers to stop.
-- **Away mode cannot start sessions overnight.** The desktop app starts a session only in a turn you
-  started, so a row or successor that needs a start while you are away waits as a card for the
-  morning. The coordinator tells you before you leave which rows may wait.
+  So far a standby has carried a task overnight in one run.
 - **It has one user's evidence.** Every run so far coordinated one app's release, on one machine.
-  The successor resume, the standby successor and the break-check helper have each run in only a
-  handful of real runs.
-- **It is built around a ledger and a build machine.** It works best with ledger rows to pick from
-  and one machine running the builds.
-
-**Tests:**
-
-```bash
-python3 -m unittest discover -s tests -v
-```
+- **It is built around a ledger and one build machine.** It works best with ledger rows to pick from
+  and a single machine running the builds.
 
 **What would help most:** [open an issue](https://github.com/Terryc21/Orchestrator/issues) describing
 a run where the coordinator recorded something it should have caught, or asked you something it
@@ -289,8 +261,9 @@ Other skills from the same author, each in its own repository.
   with file and line citations and ranked actions.
 
 **Finding bugs in Swift and SwiftUI apps**
-- [radar-suite](https://github.com/Terryc21/radar-suite): five audit skills and a capstone grade,
-  run as one pipeline, that find bugs before your users do.
+- [radar-suite](https://github.com/Terryc21/radar-suite): time-bomb-radar, which finds code that
+  breaks only on aged data, and ui-enhancer-radar, a SwiftUI screen review. Its other skills are
+  retired.
 - [workflow-audit](https://github.com/Terryc21/workflow-audit): traces SwiftUI user flows for dead
   ends, broken promises and miswired data.
 - [bug-prospector](https://github.com/Terryc21/bug-prospector): looks for the bugs that
@@ -320,14 +293,12 @@ Issue reports about what worked or didn't are more useful.
 
 ## Privacy
 
-The orchestrator collects no data of its own. It has no server, no accounts, no telemetry and no
-analytics, and it sends nothing to its author. It reads your project's config, ledgers, plan and the
-notes its side sessions write. It writes ledger rows (after a backup), the morning file, its own
-notes and run-state file, and the copies carry-on saves, all on your own machine. It runs the
-commands your config names, `git ls-remote` against your own remote, and the desktop app's session
-tools to start and message sessions. If your config names a status board, it publishes that board
-through the app as you set it up. What you ask it to read is processed by Claude in your own
-sessions, under your own Anthropic terms and settings.
+The orchestrator collects no data. It has no server, accounts, telemetry or analytics, and sends
+nothing to its author. Everything it reads and writes (your config, ledgers, plan, notes, the
+morning file and run-state file) stays on your own machine. It runs its own scripts, the commands
+your config names, `git ls-remote` against your own remote, and the desktop app's session tools. If
+your config names a status board, it publishes that board through the app as you set it up. What it
+reads is processed by Claude in your own sessions, under your own Anthropic terms and settings.
 
 ## License
 

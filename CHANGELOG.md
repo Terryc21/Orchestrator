@@ -1,9 +1,23 @@
 # Changelog
 
-## Unreleased (1.0.1, not yet confirmed by a real run)
+## 1.0.1 (12/04/2026)
 
-Built in a copy of `4e03c0d` on 12/03/2026. Released only after a real run on this bundle, as runs 4
-and 5a were.
+Built in a copy of `4e03c0d` on 12/03/2026. Release gate: run 6 on bundle `25f73fb` (12/03-04/2026)
+met every real-run step (side sessions, a reviewer send the user approved by clicking a card, landings
+by a coordinator, a coordinator hand-off, an overnight away stretch). Written result:
+`skills/orchestrator/revisits/2026-12-04-run6.md`, which also lists the 1.0.1 changes the run did not
+exercise. After the gate only documentation changed: this entry, the run 6 revisit, and the READMEs.
+
+**Known issues in 1.0.1.** Found by run 6 (W-2 to W-5 in its revisit), kept out so 1.0.1 is exactly
+the code run 6 proved:
+- The file watch at a timer firing reads FAIL `outside` on a worktree's untracked `.claude/` files.
+  Workaround: pass `--ignore .claude/` to `measure_ready.py overlap`.
+- Build slots do not keep two test runs on the same platform apart when `max_concurrent_builds` is
+  above 1. Workaround: keep it at 1 (the default) while rows test on the same platform.
+- A READY note with one FAIL has no "record it anyway" path; SKILL.md says to record nothing. A
+  decision is owed on whether the likelihood check should accept a citation of another row's rating.
+- The timer text does not say to start a background wait as a tracked background command; a wait
+  started with `&` inside a foreground call gives no completion notice.
 
 **Fixed: the seven known issues in 1.0.0.**
 - `break_check.py --patch` must change `--file` and nothing else (release review finding 1). It is
@@ -67,7 +81,7 @@ two earlier revisits, and `.claude/` added to `.gitignore`.
 
 **Known issues in 1.0.0.** Found by the release review (skill-reviewer with a second opinion,
 12/03/2026) and by run 5a. Kept out of 1.0.0 so the release is exactly the code run 5a proved. All
-seven are fixed under "Unreleased" above: `break_check.py --patch` restoring only `--file`; a killed
+seven are fixed in 1.0.1 above: `break_check.py --patch` restoring only `--file`; a killed
 `break_check.py` leaving its break in place, unrecorded; the turn-start timer check reading a firing
 timer as lost; a READY note with no worktree fingerprint passing; and no procedure for a standby
 "hold" (R5-4), a reviewer that refuses a send (R5-5), or recording a raised time limit (R5-6).

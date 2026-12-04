@@ -1,12 +1,12 @@
 # orchestrator
 
-A Claude Code skill for coordinating a batch of ledger rows across fresh side sessions. The session
-you run it in becomes the coordinator: it picks rows, starts one side session per row, waits, checks
-what each one reports, records the result, and brings you every decision that is yours. It does no
-product work itself.
+A Claude Code skill for coordinating a batch of tasks (rows from your ledger, or ones you name) across
+fresh side sessions. The session you run it in becomes the coordinator: it picks or takes the tasks,
+starts one side session per task, waits, checks what each one reports, records the result, and brings
+you every decision that is yours. It does no product work itself.
 
-> **1.0.0, provisional.** Built from the runs that coordinated one app's 1.0 release blockers (11/19 to
-> 12/03/2026); see the repository README's "Where it stands" for the evidence and its limits. [references/revisit.md](references/revisit.md) lists what to check after the next few runs before it
+> **1.0.1, provisional.** Built from the runs that coordinated one app's 1.0 release blockers (11/19 to
+> 12/04/2026); see the repository README's "Real limits". [references/revisit.md](references/revisit.md) lists what to check after the next few runs before it
 > is promoted, changed or retired.
 
 ## Why it exists
